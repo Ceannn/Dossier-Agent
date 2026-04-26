@@ -1,0 +1,32 @@
+[
+  {
+    "task_id": "news_risk_apple",
+    "company": "Apple Inc.",
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "news_query": "Apple stock when:7d",
+    "question": "Using Apple's latest SEC 10-K risk factors and recent market news, what are the most decision-relevant risks for an investor right now?",
+    "required_memo_terms": ["Apple", "risk", "news"],
+    "min_evidence_items": 7
+  },
+  {
+    "task_id": "news_risk_tesla",
+    "company": "Tesla, Inc.",
+    "ticker": "TSLA",
+    "cik": "0001318605",
+    "news_query": "Tesla stock when:7d",
+    "question": "Using Tesla's latest SEC 10-K risk factors and recent market news, what are the most decision-relevant risks for an investor right now?",
+    "required_memo_terms": ["Tesla", "risk", "news"],
+    "min_evidence_items": 7
+  },
+  {
+    "task_id": "news_risk_nvidia",
+    "company": "NVIDIA Corporation",
+    "ticker": "NVDA",
+    "cik": "0001045810",
+    "news_query": "NVIDIA stock when:7d",
+    "question": "Using NVIDIA's latest SEC 10-K risk factors and recent market news, what are the most decision-relevant risks for an investor right now?",
+    "required_memo_terms": ["NVIDIA", "risk", "news"],
+    "min_evidence_items": 7
+  }
+]

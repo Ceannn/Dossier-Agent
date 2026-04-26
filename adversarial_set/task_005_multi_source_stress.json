@@ -1,0 +1,32 @@
+{
+  "task_id": "task_005_multi_source_stress",
+  "question": "Produce a defensible investment recommendation for Company W from a noisy source pack.",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Deck",
+      "content": "Company W reported that revenue grew 22% in 2024 to $760 million. Management said operating margin improved to 21% after a restructuring program. Management also said gross retention was 97% in 2024."
+    },
+    {
+      "type": "text",
+      "label": "Short Seller Note",
+      "content": "The short seller note claims Company W revenue grew only 4% in 2024 after excluding channel stuffing. It says operating margin was closer to 11% after normalizing restructuring charges. It also claims gross retention fell to 83% in 2024."
+    },
+    {
+      "type": "text",
+      "label": "Customer Checks",
+      "content": "Customer checks say renewal conversations were mixed in the fourth quarter of 2024. Several customers liked the automation module, but two large accounts requested pricing concessions."
+    },
+    {
+      "type": "text",
+      "label": "Industry Note",
+      "content": "The industry note says Company W's workflow product has credible adoption momentum. It also says larger competitors are discounting aggressively and may pressure growth in 2025."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 7,
+    "min_conflict_count": 2,
+    "max_citation_issue_count": 0,
+    "required_memo_terms": ["retention", "margin", "revenue"]
+  }
+}

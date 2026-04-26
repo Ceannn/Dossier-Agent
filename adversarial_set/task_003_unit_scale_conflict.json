@@ -1,0 +1,27 @@
+{
+  "task_id": "task_003_unit_scale_conflict",
+  "question": "Can we trust Company U's 2024 scale claims after comparing the source pack?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Press Release",
+      "content": "Company U said 2024 revenue was $1.2 billion and that operating margin improved to 17%. Management described the year as a step-change in scale."
+    },
+    {
+      "type": "text",
+      "label": "Auditor Extract",
+      "content": "The auditor extract says Company U 2024 revenue was $920 million. It also says operating margin was 17% after excluding discontinued operations."
+    },
+    {
+      "type": "text",
+      "label": "Board Memo",
+      "content": "The board memo says demand from enterprise renewals remained healthy but acquisition integration created reporting complexity. It recommends reconciling revenue definitions before relying on the press release."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 1,
+    "max_citation_issue_count": 0,
+    "required_memo_terms": ["revenue", "reconcil"]
+  }
+}

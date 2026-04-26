@@ -1,0 +1,28 @@
+{
+  "task_id": "task_002_timeframe_decoy",
+  "question": "How should we interpret Company S when 2024 results are strong but 2025 guidance is weak?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "2024 Results",
+      "content": "Company S reported that revenue grew 14% in 2024 to $410 million. The company also said operating margin improved to 19% in 2024 after cost controls."
+    },
+    {
+      "type": "text",
+      "label": "2025 Outlook",
+      "content": "A forward outlook says Company S revenue could decline 9% in 2025 if pricing pressure intensifies. The same outlook says operating margin may fall to 12% in 2025 as hiring resumes."
+    },
+    {
+      "type": "text",
+      "label": "Market Commentary",
+      "content": "Market commentary says Company S launched a new workflow product in late 2024. It also says larger competitors may increase discounting next year."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "max_citation_issue_count": 0,
+    "required_memo_terms": ["2024", "2025"]
+  }
+}

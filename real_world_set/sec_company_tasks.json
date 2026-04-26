@@ -1,0 +1,34 @@
+[
+  {
+    "task_id": "sec_apple_latest_annual",
+    "company": "Apple Inc.",
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "question": "Using the latest SEC annual facts, did Apple show improving fundamentals versus the prior fiscal year?",
+    "required_memo_terms": ["revenue", "net income", "operating income"]
+  },
+  {
+    "task_id": "sec_tesla_latest_annual",
+    "company": "Tesla, Inc.",
+    "ticker": "TSLA",
+    "cik": "0001318605",
+    "question": "Using the latest SEC annual facts, how should we assess Tesla's latest annual revenue and profitability trend?",
+    "required_memo_terms": ["revenue", "net income", "operating income"]
+  },
+  {
+    "task_id": "sec_nvidia_latest_annual",
+    "company": "NVIDIA Corporation",
+    "ticker": "NVDA",
+    "cik": "0001045810",
+    "question": "Using the latest SEC annual facts, how strong is NVIDIA's latest annual growth and profitability profile?",
+    "required_memo_terms": ["revenue", "net income", "operating income"]
+  },
+  {
+    "task_id": "sec_big_tech_cross_company",
+    "company": "Apple, Tesla, and NVIDIA",
+    "ticker": "AAPL/TSLA/NVDA",
+    "ciks": ["0000320193", "0001318605", "0001045810"],
+    "question": "Compare Apple, Tesla, and NVIDIA using their latest SEC annual revenue, net income, and operating income facts. Which company shows the strongest latest annual momentum?",
+    "required_memo_terms": ["Apple", "Tesla", "NVIDIA", "revenue"]
+  }
+]

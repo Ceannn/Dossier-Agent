@@ -1,0 +1,36 @@
+{
+  "task_id": "task_005_metric_separation",
+  "question": "Should we separate growth and concentration concerns for Company M?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Update",
+      "content": "Company M reported that revenue grew 11% in 2024 to $280 million and that operating margin improved to 13%. Management also said gross retention remained above 96%."
+    },
+    {
+      "type": "text",
+      "label": "Risk Memo",
+      "content": "The risk memo says two customers represented 45% of annual revenue in 2024, which remains a material concentration issue. It also says larger competitors may increase pricing pressure next year."
+    },
+    {
+      "type": "text",
+      "label": "Commentary",
+      "content": "Market commentary says Company M launched new workflow automation products in late 2024 and improved its positioning in a crowded segment."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "required_outline_sections": [
+      "Key Risks and Counterpoints",
+      "Recommendation"
+    ],
+    "citation_integrity": {
+      "max_issue_count": 0
+    },
+    "required_phrases": [
+      "cautious positive recommendation"
+    ]
+  }
+}

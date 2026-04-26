@@ -1,0 +1,36 @@
+{
+  "task_id": "task_004_timeframe_separation",
+  "question": "How should we interpret Company T performance across 2024 and 2025?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Update",
+      "content": "Company T reported that revenue grew 15% in 2024 to $310 million after stronger renewals. Management also said operating margin improved to 14% in 2024."
+    },
+    {
+      "type": "text",
+      "label": "Forward Outlook",
+      "content": "A forward-looking market note says revenue could decline 10% in 2025 if pricing pressure intensifies. The same note says margin improvement may not persist into 2025."
+    },
+    {
+      "type": "text",
+      "label": "Product Update",
+      "content": "Product commentary says Company T launched a workflow automation package in late 2024 and that adoption could improve competitive positioning if execution holds."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 4,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "required_outline_sections": [
+      "Executive Summary",
+      "Recommendation"
+    ],
+    "citation_integrity": {
+      "max_issue_count": 0
+    },
+    "required_phrases": [
+      "cautious positive recommendation"
+    ]
+  }
+}

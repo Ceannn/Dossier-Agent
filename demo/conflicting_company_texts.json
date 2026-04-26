@@ -1,0 +1,20 @@
+{
+  "question": "Should we invest in Company X based on its 2024 performance?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Company X Management Update",
+      "content": "Company X reported that revenue grew 15% in 2024 to $460 million, driven by enterprise renewals and a strong second half. Management also said operating margin improved to 18% after cost controls took effect.\n\nManagement warned that customer concentration remains a material risk because two accounts represented 41% of annual revenue."
+    },
+    {
+      "type": "text",
+      "label": "Analyst Note",
+      "content": "The analyst note argues that Company X revenue remained essentially flat in 2024 once one-time reseller adjustments are excluded. The note says headline growth overstates underlying demand and that margin improvement may not persist into 2025.\n\nThe same note acknowledges that the company preserved gross retention above 95%, which suggests the installed base remains durable."
+    },
+    {
+      "type": "text",
+      "label": "Market Commentary",
+      "content": "Market commentary says Company X operates in a crowded segment with mounting price pressure from larger competitors. It also states that Company X launched two workflow automation products in late 2024, which could improve competitive positioning if adoption holds."
+    }
+  ]
+}

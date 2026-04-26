@@ -1,0 +1,27 @@
+{
+  "task_id": "task_001_same_metric_conflict",
+  "question": "Should we approve an investment memo for Company R after reconciling retention and growth claims?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Update",
+      "content": "Company R reported that revenue grew 18% in 2024 to $590 million. Management also said gross retention was 96% in 2024 and that enterprise renewals improved in the second half."
+    },
+    {
+      "type": "text",
+      "label": "Customer Audit",
+      "content": "The customer audit says Company R gross retention was 88% in 2024 after excluding two one-time contract extensions. It also says renewal quality weakened in the second half."
+    },
+    {
+      "type": "text",
+      "label": "Risk Note",
+      "content": "A risk note says two customers represented 39% of annual revenue in 2024. It also says customer concentration remains the key diligence issue before approval."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 1,
+    "max_citation_issue_count": 0,
+    "required_memo_terms": ["retention", "concentration"]
+  }
+}

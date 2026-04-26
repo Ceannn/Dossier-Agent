@@ -1,0 +1,37 @@
+{
+  "task_id": "task_003_risk_heavy",
+  "question": "How cautious should we be on Company Z after reviewing its source pack?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Update",
+      "content": "Company Z said revenue grew 5% in 2024 and that cost controls lifted operating margin to 11%. Management also warned that two customers represented 53% of total revenue, which remains a material concentration risk."
+    },
+    {
+      "type": "text",
+      "label": "Analyst Note",
+      "content": "The analyst note says margin improvement may not persist into 2025 and that price pressure from larger competitors remains intense. It adds that headline growth may overstate underlying demand quality."
+    },
+    {
+      "type": "text",
+      "label": "Product Commentary",
+      "content": "Product commentary says Company Z launched a new automation module in late 2024, but adoption could take time. The same note says the installed base remains durable because retention stayed above 94%."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "required_outline_sections": [
+      "Key Risks and Counterpoints",
+      "Recommendation"
+    ],
+    "citation_integrity": {
+      "max_issue_count": 0
+    },
+    "required_phrases": [
+      "principal downside risk",
+      "cautious positive recommendation"
+    ]
+  }
+}

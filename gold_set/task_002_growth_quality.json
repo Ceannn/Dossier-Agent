@@ -1,0 +1,37 @@
+{
+  "task_id": "task_002_growth_quality",
+  "question": "Should we lean positive on Company Y after its 2024 update?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Company Y Management Update",
+      "content": "Company Y reported that revenue grew 12% in 2024 to $220 million and that operating margin improved to 16% after tighter spending discipline. Management added that gross retention remained above 97% and enterprise expansion improved in the second half."
+    },
+    {
+      "type": "text",
+      "label": "Industry Commentary",
+      "content": "Industry commentary says Company Y launched a workflow automation bundle in late 2024 and improved product positioning in a fragmented segment. The same commentary notes that demand quality appears healthier than it did a year ago."
+    },
+    {
+      "type": "text",
+      "label": "Risk Note",
+      "content": "A market note warns that customer concentration remains a risk because one channel partner still influences a large portion of new bookings. It also says larger competitors may increase pricing pressure in 2025."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "required_outline_sections": [
+      "Executive Summary",
+      "Reported Performance",
+      "Recommendation"
+    ],
+    "citation_integrity": {
+      "max_issue_count": 0
+    },
+    "required_phrases": [
+      "cautious positive recommendation"
+    ]
+  }
+}

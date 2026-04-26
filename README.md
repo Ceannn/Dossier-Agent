@@ -1,0 +1,534 @@
+# Dossier Agent v0.1 MVP
+
+Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切片严格遵守 [`docs/architecture.md`](/home/ceann/projects/python/Dossier-Agent/docs/architecture.md) 的产品边界，但在实现上做了两点收敛：工作流先用显式 Python 状态机而不是 LangGraph；source ingestion 只支持用户显式提供的 `text`、`url`、`pdf`，不扩展成开放式 web research。
+
+当前切片覆盖：
+
+- `POST /api/runs` 以 owner/reviewer 模式创建 run 并入队
+- `GET /api/review-queue` 查看队列分桶
+- `GET /api/review-queue/analytics` 查看队列吞吐、SLA 与 reviewer load
+- `GET /api/review-queue/escalations` 查看需要升级处理的 run
+- `POST /api/review-queue/notifications/send` 生成并记录 escalation notifications
+- `GET /api/notifications` 查看 actor 的 notification log
+- `POST /api/notifications/{id}/acknowledge` 确认通知
+- `POST /api/ops/run-cycle` 执行一轮自动化 ops cycle
+- `POST /api/ops/run-cycle/all` 执行一轮全团队 ops cycle
+- `GET /api/ops/history` 查看 ops timeline / history
+- `GET /api/ops/policy` 查看 SLA policy rules
+- `GET /api/ops/policy/overrides` 查看 actor 级 policy overrides
+- `POST /api/ops/policy/override` 写入 actor 级 policy override
+- `GET /api/ops/anomalies` 查看持久化 anomaly log
+- `POST /api/ops/anomalies/{id}/acknowledge` 确认 anomaly
+- `POST /api/ops/anomalies/{id}/resolve` 记录 anomaly resolution note 并关闭
+- `GET /api/portfolio/dashboard` 查看 portfolio 级完成率、冲突率、audit 覆盖率与 exemplar runs
+- `GET /api/portfolio/scorecards` 查看 owner/reviewer 长期表现画像
+- `GET /api/portfolio/exemplars` 查看最值得讲的 exemplar runs
+- `GET /api/portfolio/health` 查看 provider health、audit gaps 与 portfolio 风险摘要
+- `GET /api/portfolio/provider-benchmark` 比较不同 provider/profile 的稳定性与耗时
+- `POST /api/portfolio/provider-benchmark/export` 导出 benchmark snapshot
+- `GET /api/portfolio/provider-benchmark/history` 查看 benchmark snapshot 历史
+- `GET /api/portfolio/provider-benchmark/compare/latest` 查看最近两版 benchmark diff
+- `GET /api/portfolio/provider-benchmark/narrative/latest` 查看 benchmark narrative summary
+- `POST /api/portfolio/digests/generate` 生成 portfolio digest
+- `GET /api/portfolio/digests` 查看 digest 历史
+- `GET /api/portfolio/digests/compare/latest` 查看最近两版 digest diff
+- `GET /api/portfolio/trends/export` 导出 digest trend markdown/csv
+- `GET /api/ops/anomalies/latest` 查看最近一轮对比识别出的异常
+- `GET /api/ops/reports/weekly` 生成 weekly ops report
+- `POST /api/ops/reports/weekly/export` 导出 weekly ops report artifact
+- `GET /api/ops/reports/weekly/history` 查看 weekly ops report 历史
+- `GET /api/runs` 查看 run 列表
+- `GET /api/runs/{id}` 查看状态
+- `GET /api/runs/{id}/state` 查看完整 workflow state
+- `GET /api/runs/{id}/timeline` 查看 run audit timeline
+- `GET /api/runs/{id}/lifecycle-summary` 查看单 run 生命周期摘要
+- `GET /api/runs/{id}/diagnostics/summary` 查看单 run 的 provider health 摘要
+- `GET /api/runs/{id}/diagnostics` 查看 LLM trace / fallback diagnostics
+- `GET /api/runs/{id}/retrieval-report` 查看 hybrid retrieval / RAG 召回报告
+- `GET /api/runs/{id}/graph-trace` 查看 agent graph-shaped execution trace
+- `GET /api/runs/{id}/memory-suggestions` 查看 institutional memory suggestions
+- `GET /api/runs/{id}/evidence-graph` 查看 source/chunk/extraction/evidence/conflict/section/citation 图
+- `GET /api/runs/{id}/evidence-gaps` 查看证据缺口分析
+- `GET /api/runs/{id}/policy-checks` 查看 policy-as-code guardrail 结果
+- `GET /api/runs/{id}/support-matrix` 查看 claim support matrix / uncertainty scoring
+- `GET /api/runs/{id}/review` 查看 review payload
+- `POST /api/runs/{id}/submit-owner-review` 提交 owner review
+- `POST /api/runs/{id}/reviewer-decision` 提交 reviewer decision
+- `POST /api/runs/{id}/eval/alignment` 运行可选的 P1 claim-evidence alignment eval
+- `POST /api/runs/{id}/eval/reliability` 运行 source reliability eval
+- `POST /api/runs/{id}/eval/temporal` 运行 temporal consistency eval
+- `POST /api/runs/{id}/eval/support-matrix` 运行 claim support matrix eval
+- `POST /api/evals/gold/regression` 运行 fake-mode gold regression
+- `POST /api/evals/prompt-suite` 运行 prompt quality eval suite
+- `GET /api/evals/prompt-suite/history` 查看 prompt eval 历史
+- `POST /api/interview/demo-bundle/export` 导出面试 demo bundle
+- `GET /api/interview/demo-bundle/history` 查看 demo bundle 历史
+- `GET /api/runs/{id}/sections` 查看 section-level drafts
+- `POST /api/runs/{id}/sections/{section_id}/regenerate` 重生成单个 section
+- `GET /api/runs/{id}/compare/latest` 对比当前 artifact 与上一个 artifact 版本
+- `GET /api/runs/{id}/evals` 查看已保存的 eval 结果
+- `POST /api/runs/{id}/resume` 提交 review decision 并入队恢复执行
+- `GET /api/runs/{id}/export` 导出 Markdown artifact
+- EvidenceItem 一等公民建模
+- 简单但真实的 conflict detection
+- review gate 状态持久化
+- review payload 内含 source cards、evidence lineage、conflict cards
+- owner/reviewer 双角色 review desk 与 audit timeline
+- priority / deadline 驱动的 review queue 与 workflow analytics
+- portfolio dashboard 与 exemplar runs 面试展示层
+- provider diagnostics summary 与 portfolio health 摘要
+- escalation queue 与 provider benchmark
+- hybrid retrieval / RAG recall layer，不把 RAG 当最终答案层
+- graph-shaped execution trace，不强制迁移 LangGraph
+- institutional memory suggestions，只作为 review 参考
+- evidence graph，把 source、chunk、evidence、conflict、section、citation 建成可审计关系图
+- evidence gap analysis，显式指出 subquestion/section/source 层面的证据缺口
+- policy-as-code guardrails，用结构化 policy checks 表达安全和质量硬门
+- prompt quality eval suite，量化 prompt contract 表现
+- claim support matrix，把 memo claim 映射到 evidence/source/uncertainty
+- interview demo bundle，一键沉淀面试展示材料
+- 只用 approved evidence 生成 memo
+- section-level regeneration 与 artifact compare
+- 自动 citation integrity checks
+
+## 架构简化
+
+- 仍然保留 `EvidenceItem`、`ConflictPair`、`ReviewDecision`、`MemoArtifact` 等核心对象。
+- 不做 LangGraph interrupt/checkpoint，改为把完整 `RunState` 存进 PostgreSQL 的 `runs.state_json`。
+- 不做 open web research；source ingestion 只读取用户显式提供的 text、url、pdf。
+- 不做外部 vector database；当前 retrieval 是本地 hybrid scorer，真实 embedding 作为后续可选 provider。
+- `MemoOutline` 先走确定性生成，避免为首切片引入额外 prompt 链。
+
+## 省钱模式
+
+- 默认 `DOSSIER_LLM_MODE=fake`，应用启动后不会调用任何外部模型。
+- 这意味着日常开发、接口联调、重复测试和绝大多数本地演示都不消耗 API 额度。
+- 只有你显式把 `DOSSIER_LLM_MODE` 改成非 `fake` 时，后端才会使用你配置的 OpenAI-compatible provider。
+- 默认 `DOSSIER_RETRIEVAL_MODE=fake`，hybrid retrieval 不调用外部 embedding API。
+- `/healthz` 会返回当前 `llm_mode`，方便确认现在是不是省钱模式。
+
+## 目录
+
+```text
+dossier_agent/
+  api.py
+  workflow.py
+  models.py
+  repository.py
+  services/
+sql/schema.sql
+demo/conflicting_company_texts.json
+gold_set/
+scripts/init_db.py
+scripts/run_worker.py
+scripts/demo_local.py
+scripts/run_gold_regression.py
+scripts/run_provider_benchmark.py
+scripts/run_portfolio_digest.py
+scripts/run_prompt_eval.py
+scripts/run_ops_loop.py
+scripts/smoke_real_provider.py
+frontend/app.py
+```
+
+## 环境要求
+
+- `conda` 环境：`ml`
+- Python: `3.11+`，当前已验证 `ml` 环境是 `3.12`
+- PostgreSQL: 需要显式 TCP 连接串，例如 `postgresql://postgres:postgres@localhost:5432/dossier_agent`
+- 一个支持 OpenAI-compatible API 的 key
+
+## 安装
+
+先激活你指定的环境：
+
+```bash
+conda activate ml
+```
+
+安装项目依赖：
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+复制环境变量模板并填写：
+
+```bash
+cp .env.example .env
+```
+
+最少需要设置：
+
+```bash
+DATABASE_URL=postgresql://dossier_agent:123456@localhost:5432/dossier_agent
+DOSSIER_LLM_MODE=fake
+OPENAI_API_KEY=your_compatible_key_here
+OPENAI_BASE_URL=https://your-provider.example.com/v1
+OPENAI_MODEL=your-provider-model
+OPENAI_TIMEOUT_SECONDS=20
+OPENAI_MAX_RETRIES=1
+OPENAI_RETRY_BACKOFF_SECONDS=0.75
+DOSSIER_PROVIDER_PROFILE=balanced
+```
+
+开发和测试时建议保留：
+
+```bash
+DOSSIER_LLM_MODE=fake
+```
+
+只有在你要跑真实模型 demo 时，再切到：
+
+```bash
+DOSSIER_LLM_MODE=openai-compatible
+```
+
+如果你就是直接用 OpenAI，`OPENAI_BASE_URL` 可以留空；如果你用兼容 OpenAI 协议的第三方服务，保留环境变量名 `OPENAI_API_KEY` 即可，它只是代码里的统一命名，不要求这一定是 OpenAI 官方签发的 key。
+
+## 初始化数据库
+
+先确保目标数据库存在，例如：
+
+```bash
+createdb -h localhost -p 5432 -U postgres dossier_agent
+```
+
+然后初始化 schema：
+
+```bash
+python scripts/init_db.py
+```
+
+## 启动后端、Worker 与前端
+
+```bash
+uvicorn dossier_agent.api:app --host 127.0.0.1 --port 8000 --reload
+```
+
+另起一个终端启动 worker：
+
+```bash
+python scripts/run_worker.py
+```
+
+另起一个终端启动 Streamlit 前端：
+
+```bash
+streamlit run frontend/app.py
+```
+
+健康检查：
+
+```bash
+curl http://127.0.0.1:8000/healthz
+```
+
+如果返回里看到 `"llm_mode":"fake"`，说明当前不会消耗外部 API。
+
+前端默认连接 `http://127.0.0.1:8000/api`，提供四个主要操作面：
+
+- `Launch`: 创建新 run
+- `Queue`: 查看 `Needs My Action / Needs My Review / Returned / Completed` 分桶，以及 overdue / due soon / bottleneck analytics
+- `Queue`: 查看 escalation list，明确该催 owner、reviewer 还是系统
+- `Queue`: 可以直接 dispatch escalation notifications，并查看 notification log
+- `Portfolio`: 查看 completion rate、eval coverage、citation clean rate、provider benchmark 与 exemplar runs
+- `Portfolio`: 可以直接生成 digest、导出 benchmark snapshot，并查看历史
+- `Portfolio`: 可以直接运行一次 ops cycle，模拟自动化运营
+- `Portfolio`: 可以运行全团队 ops cycle，并查看 ops timeline
+- `Portfolio`: 可以直接看 latest anomalies 和 digest diff
+- `Portfolio`: 可以查看 SLA policy，并确认 anomaly
+- `Portfolio`: 可以直接看 trend export、benchmark diff 和 weekly ops report
+- `Portfolio`: 可以直接看 actor scorecards、benchmark narrative 和 weekly report history
+- `Portfolio`: 可以写入 policy override，并为 anomaly 记录 resolution note
+- `Portfolio`: 查看 provider/audit health、portfolio risk summary 与 exemplar runs
+- `Review`: 按 owner/reviewer 身份审阅并提交
+- `Memo`: 查看导出 memo、浏览 sections、触发 section regeneration
+- `Quality`: 查看 lifecycle summary，触发 eval，查看历史 eval 结果、artifact compare 与 audit timeline
+
+## 本地 Demo
+
+Demo 数据在 [`demo/conflicting_company_texts.json`](/home/ceann/projects/python/Dossier-Agent/demo/conflicting_company_texts.json)。它包含一组刻意设计的冲突：
+
+- 管理层说 `revenue grew 15% in 2024`
+- 分析师说 `revenue remained essentially flat in 2024`
+
+运行端到端 demo：
+
+```bash
+python scripts/demo_local.py
+```
+
+这个 demo 依赖 API 和 worker 都已经启动；API 只负责入队，真正的执行由 worker 消费 `run_jobs` 完成。
+
+如果你要跑真实模型版 demo，先把 `.env` 里的 `DOSSIER_LLM_MODE` 改成非 `fake`，再重启后端。
+
+当前 ingestion 支持：
+
+- `text`: 直接粘贴文本
+- `url`: `http(s)://...` 或本地 `file://...` URL
+- `pdf`: 本地 `.pdf` 文件路径
+
+对 `url`，系统只抓你显式提供的地址；不会继续扩展搜索。对 `pdf`，系统会按页提取文本，再切成段落进入 evidence 流程。
+
+这个脚本会：
+
+1. 调 `POST /api/runs` 创建 run
+2. 等 worker 把 run 推进到 `awaiting_review`
+3. 拉取完整 state，打印 evidence 数量与 conflict 数量
+4. 对第一组 conflict 自动提交 `keep_a`
+5. 调 `POST /api/runs/{id}/resume` 继续执行
+6. 等 worker 完成生成
+7. 调 `GET /api/runs/{id}/export` 打印最终 Markdown memo 和 citation check 摘要
+
+## API 速览
+
+创建 run：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs \
+  -H "X-Dossier-Actor: owner-1" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "question": "Should we invest in Company X based on its 2024 performance?",
+    "reviewer_id": "reviewer-1",
+    "priority": "urgent",
+    "due_at": "2026-04-20T18:00:00+08:00",
+    "sources": [...]
+  }'
+```
+
+查看 review queue：
+
+```bash
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/review-queue
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/review-queue/analytics
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/review-queue/escalations
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/review-queue/notifications/send
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/notifications
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/run-cycle
+curl -X POST http://127.0.0.1:8000/api/ops/run-cycle/all
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/history
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/policy
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/policy/overrides
+curl -X POST -H "X-Dossier-Actor: owner-1" -H "Content-Type: application/json" \
+  -d '{"priority":"urgent","owner_wait_hours":2,"reviewer_wait_hours":3,"overdue_critical_hours":1}' \
+  http://127.0.0.1:8000/api/ops/policy/override
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/anomalies
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/anomalies/<ANOMALY_ID>/acknowledge
+curl -X POST -H "X-Dossier-Actor: owner-1" -H "Content-Type: application/json" \
+  -d '{"resolution_note":"Raised threshold temporarily during provider migration."}' \
+  http://127.0.0.1:8000/api/ops/anomalies/<ANOMALY_ID>/resolve
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/dashboard
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/scorecards
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/exemplars
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/health
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/provider-benchmark
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/provider-benchmark/export
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/provider-benchmark/history
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/provider-benchmark/compare/latest
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/provider-benchmark/narrative/latest
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/digests/generate
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/digests
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/digests/compare/latest
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/portfolio/trends/export
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/reports/weekly
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/reports/weekly/export
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/reports/weekly/history
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/ops/anomalies/latest
+```
+
+查看完整 state：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/state
+```
+
+查看 diagnostics：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/diagnostics
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/diagnostics/summary
+```
+
+跑一个本地 provider benchmark：
+
+```bash
+python scripts/run_provider_benchmark.py --provider fake --iterations 1
+```
+
+如果要对当前真实 provider 的不同 profile 做对比：
+
+```bash
+python scripts/run_provider_benchmark.py --provider current --profiles balanced fast --iterations 1
+```
+
+通过 API 生成一份 portfolio digest：
+
+```bash
+python scripts/run_portfolio_digest.py --actor owner-1
+```
+
+跑一个本地 ops automation cycle：
+
+```bash
+python scripts/run_ops_loop.py --once
+```
+
+持续轮询：
+
+```bash
+python scripts/run_ops_loop.py --interval-seconds 300
+```
+
+查看 review payload：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/review
+```
+
+查看 audit timeline：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/timeline
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/lifecycle-summary
+```
+
+owner 提交 review：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/submit-owner-review \
+  -H "X-Dossier-Actor: owner-1" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "actions": [
+      {
+        "action_type": "resolve_conflict",
+        "target_id": "CP1",
+        "detail": {
+          "resolution": "keep_a",
+          "user_rationale": "Prefer the issuer-reported metric for this decision."
+        }
+      }
+    ],
+    "submission_note": "Owner submits the first pass for reviewer approval."
+  }'
+```
+
+reviewer 批准或退回：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/reviewer-decision \
+  -H "X-Dossier-Actor: reviewer-1" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "approved": true,
+    "decision_note": "Approved for generation."
+  }'
+```
+
+轮询状态时会返回 `generation_progress`，包含当前 phase、当前章节和已完成章节数。
+
+导出 Markdown：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/export
+```
+
+运行 alignment eval：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/eval/alignment
+```
+
+运行 source reliability eval：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/eval/reliability
+```
+
+运行 temporal consistency eval：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/eval/temporal
+```
+
+运行 gold regression：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/evals/gold/regression
+```
+
+查看 retrieval / graph / memory 技术层：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/retrieval-report
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/graph-trace
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/memory-suggestions
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/evidence-graph
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/evidence-gaps
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/policy-checks
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/support-matrix
+```
+
+运行 prompt quality eval 并导出面试 demo bundle：
+
+```bash
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/evals/prompt-suite
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/evals/prompt-suite/history
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/runs/<RUN_ID>/eval/support-matrix
+curl -X POST -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/interview/demo-bundle/export
+curl -H "X-Dossier-Actor: owner-1" http://127.0.0.1:8000/api/interview/demo-bundle/history
+```
+
+查看 section drafts：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/sections
+```
+
+重生成单个 section：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/runs/<RUN_ID>/sections/SEC2/regenerate
+```
+
+对比最近两版 artifact：
+
+```bash
+curl http://127.0.0.1:8000/api/runs/<RUN_ID>/compare/latest
+```
+
+## 测试
+
+测试使用内存仓储和 fake LLM，不依赖 PostgreSQL 或 OpenAI：
+
+```bash
+pytest
+```
+
+跑 gold regression 脚本：
+
+```bash
+python scripts/run_gold_regression.py
+```
+
+跑 prompt quality eval 脚本：
+
+```bash
+python scripts/run_prompt_eval.py --actor owner-1
+```
+
+跑真实 provider smoke：
+
+```bash
+DOSSIER_LLM_MODE=openai-compatible python scripts/smoke_real_provider.py
+```
+
+## 首切片之外仍未做的内容
+
+- LangGraph interrupt/resume 与 checkpoint
+- PDF export
+- 更完整的 P2 gold set
+- outline 编辑
+- 外部 vector database / production embedding index

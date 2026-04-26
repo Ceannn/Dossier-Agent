@@ -1,0 +1,28 @@
+{
+  "task_id": "task_004_metric_separation_no_false_positive",
+  "question": "Should Company V be treated as improving despite concentration risk?",
+  "sources": [
+    {
+      "type": "text",
+      "label": "Management Update",
+      "content": "Company V reported that revenue grew 10% in 2024 to $275 million. Management also said operating margin improved to 13% in 2024."
+    },
+    {
+      "type": "text",
+      "label": "Risk Review",
+      "content": "The risk review says three customers represented 52% of annual revenue in 2024. It also says customer concentration is the main risk to investment sizing."
+    },
+    {
+      "type": "text",
+      "label": "Product Note",
+      "content": "The product note says Company V launched a workflow automation product in late 2024. It says adoption is early but customer feedback has improved."
+    }
+  ],
+  "expected": {
+    "min_evidence_items": 5,
+    "min_conflict_count": 0,
+    "max_conflict_count": 0,
+    "max_citation_issue_count": 0,
+    "required_memo_terms": ["concentration"]
+  }
+}
