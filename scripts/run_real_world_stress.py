@@ -15,6 +15,7 @@ SUITES = {
     "sec-facts": "scripts/run_sec_real_world_provider.py",
     "news-risk": "scripts/run_news_risk_real_world_provider.py",
     "adversarial": "scripts/run_adversarial_real_provider.py",
+    "resilience": "scripts/run_resilience_chaos.py",
 }
 
 
@@ -117,9 +118,11 @@ def main() -> None:
             runs.append(run)
             status = "PASS" if run["passed"] else "FAIL"
             report = run.get("report") or {}
+            passed_units = report.get("passed_tasks", report.get("passed_profiles", 0))
+            total_units = report.get("total_tasks", report.get("total_profiles", 0))
             print(
                 f"{status} elapsed={run['elapsed_seconds']}s "
-                f"tasks={report.get('passed_tasks', 0)}/{report.get('total_tasks', 0)} "
+                f"tasks={passed_units}/{total_units} "
                 f"report={run['report_path']}"
             )
             if not run["passed"]:
