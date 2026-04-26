@@ -25,6 +25,7 @@ def _build_current_provider(profile: str) -> OpenAIClient:
         provider_profile=profile,
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
+        response_cache_max_items=settings.openai_response_cache_max_items,
     )
 
 

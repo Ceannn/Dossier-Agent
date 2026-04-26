@@ -1086,8 +1086,14 @@ def create_app(
                 provider_profile=resolved_settings.provider_profile,
                 reasoning_effort=resolved_settings.openai_reasoning_effort,
                 audit_reasoning_effort=resolved_settings.openai_audit_reasoning_effort,
+                response_cache_max_items=resolved_settings.openai_response_cache_max_items,
             )
-        workflow = WorkflowService(repo=repo, llm=llm, retrieval_mode=resolved_settings.retrieval_mode)
+        workflow = WorkflowService(
+            repo=repo,
+            llm=llm,
+            retrieval_mode=resolved_settings.retrieval_mode,
+            conflict_judge_workers=resolved_settings.conflict_judge_workers,
+        )
 
     app.state.workflow = workflow
     app.state.worker = RunWorker(repo=workflow.repo, workflow=workflow)

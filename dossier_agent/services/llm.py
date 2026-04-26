@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections import OrderedDict
+from threading import Lock
 from typing import Any, Protocol
 
 from dossier_agent.models import AlignmentCheck, EvidenceItem, SubQuestion
@@ -62,6 +64,7 @@ class OpenAIClient:
         provider_profile: str = "balanced",
         reasoning_effort: str | None = None,
         audit_reasoning_effort: str | None = None,
+        response_cache_max_items: int = 512,
     ) -> None:
         if not api_key:
             raise ValueError("OPENAI_API_KEY is required for OpenAIClient.")
@@ -77,15 +80,55 @@ class OpenAIClient:
         self.provider_profile = provider_profile
         self.reasoning_effort = reasoning_effort
         self.audit_reasoning_effort = audit_reasoning_effort or reasoning_effort
+        self.response_cache_max_items = max(response_cache_max_items, 0)
+        self._response_cache: OrderedDict[str, str] = OrderedDict()
+        self._response_cache_lock = Lock()
         self.provider_mode = "openai-compatible"
         self.provider_model = model
 
+    def _cache_key(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None) -> str:
+        return json.dumps(
+            {
+                "model": self.model,
+                "provider_profile": self.provider_profile,
+                "reasoning_effort": reasoning_effort or "",
+                "system": system_prompt,
+                "user": user_prompt,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+
+    def _get_cached_response(self, cache_key: str) -> str | None:
+        if self.response_cache_max_items <= 0:
+            return None
+        with self._response_cache_lock:
+            cached = self._response_cache.get(cache_key)
+            if cached is None:
+                return None
+            self._response_cache.move_to_end(cache_key)
+            return cached
+
+    def _store_cached_response(self, cache_key: str, response: str) -> None:
+        if self.response_cache_max_items <= 0:
+            return
+        with self._response_cache_lock:
+            self._response_cache[cache_key] = response
+            self._response_cache.move_to_end(cache_key)
+            while len(self._response_cache) > self.response_cache_max_items:
+                self._response_cache.popitem(last=False)
+
     def _chat(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None = None) -> str:
+        effective_reasoning_effort = reasoning_effort or self.reasoning_effort
+        cache_key = self._cache_key(system_prompt, user_prompt, effective_reasoning_effort)
+        cached = self._get_cached_response(cache_key)
+        if cached is not None:
+            return cached
+
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
             try:
                 request_kwargs: dict[str, Any] = {}
-                effective_reasoning_effort = reasoning_effort or self.reasoning_effort
                 if effective_reasoning_effort:
                     request_kwargs["reasoning_effort"] = effective_reasoning_effort
                 response = self._client.chat.completions.create(
@@ -97,7 +140,9 @@ class OpenAIClient:
                     ],
                     **request_kwargs,
                 )
-                return response.choices[0].message.content or ""
+                content = response.choices[0].message.content or ""
+                self._store_cached_response(cache_key, content)
+                return content
             except Exception as exc:  # pragma: no cover - exercised through integration/smoke usage
                 last_error = exc
                 if attempt >= self.max_retries:

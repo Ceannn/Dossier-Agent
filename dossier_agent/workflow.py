@@ -36,10 +36,17 @@ MAX_PARALLEL_SECTION_GENERATION = 5
 
 
 class WorkflowService:
-    def __init__(self, repo: RunRepository, llm: LLMClient, retrieval_mode: str = "fake") -> None:
+    def __init__(
+        self,
+        repo: RunRepository,
+        llm: LLMClient,
+        retrieval_mode: str = "fake",
+        conflict_judge_workers: int = 1,
+    ) -> None:
         self.repo = repo
         self.llm = llm
         self.retrieval_mode = retrieval_mode
+        self.conflict_judge_workers = max(conflict_judge_workers, 1)
 
     def _trace(
         self,
@@ -215,6 +222,7 @@ class WorkflowService:
                 state.evidence_items,
                 self.llm,
                 trace=lambda payload: self._trace(state, **payload),
+                judge_workers=self.conflict_judge_workers,
             )
             state.outline = build_outline(state.question, state.evidence_items, state.research_plan)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections.abc import Callable
 from time import perf_counter
 
@@ -283,68 +284,99 @@ def detect_conflicts(
     evidence_items: list[EvidenceItem],
     llm: LLMClient,
     trace: Callable[[dict], None] | None = None,
+    judge_workers: int = 1,
 ) -> list[ConflictPair]:
     conflicts: list[ConflictPair] = []
-    counter = 1
+    detected: list[tuple[int, EvidenceItem, EvidenceItem, str]] = []
+    judge_candidates: list[tuple[int, EvidenceItem, EvidenceItem]] = []
+    pair_index = 0
     for index, item_a in enumerate(evidence_items):
         for item_b in evidence_items[index + 1 :]:
             if not _likely_same_topic(item_a, item_b):
                 continue
             reason = _deterministic_conflict(item_a, item_b)
-            is_conflicting = bool(reason)
-            if not is_conflicting:
-                started = perf_counter()
-                try:
-                    verdict = llm.judge_conflict(
-                        item_a.claim,
-                        item_b.claim,
-                        f"{item_a.source.uri} {item_a.source.location or ''}".strip(),
-                        f"{item_b.source.uri} {item_b.source.location or ''}".strip(),
-                    )
-                    if trace is not None:
-                        trace(
-                            {
-                                "stage": "evidence_assembly",
-                                "operation": "judge_conflict",
-                                "status": "success",
-                                "duration_ms": (perf_counter() - started) * 1000,
-                                "detail": f"Judged conflict pair {item_a.id}/{item_b.id}.",
-                                "metadata": {
-                                    "item_a_id": item_a.id,
-                                    "item_b_id": item_b.id,
-                                    "item_a_sub_question_id": item_a.sub_question_id,
-                                    "item_b_sub_question_id": item_b.sub_question_id,
-                                    "is_conflicting": bool(verdict.get("is_conflicting")),
-                                },
-                            }
-                        )
-                except Exception:
-                    if trace is not None:
-                        trace(
-                            {
-                                "stage": "evidence_assembly",
-                                "operation": "judge_conflict",
-                                "status": "fallback",
-                                "duration_ms": (perf_counter() - started) * 1000,
-                                "detail": f"Conflict judge failed for pair {item_a.id}/{item_b.id}; treating as non-conflicting.",
-                                "fallback_used": True,
-                                "metadata": {"item_a_id": item_a.id, "item_b_id": item_b.id},
-                            }
-                        )
-                    verdict = {"is_conflicting": False, "reason": ""}
-                is_conflicting = bool(verdict.get("is_conflicting"))
-                reason = verdict.get("reason", "") or reason
-            if not is_conflicting:
-                continue
-            conflicts.append(
+            if reason:
+                detected.append((pair_index, item_a, item_b, reason))
+            else:
+                judge_candidates.append((pair_index, item_a, item_b))
+            pair_index += 1
+
+    def judge_pair(candidate: tuple[int, EvidenceItem, EvidenceItem]) -> tuple[int, EvidenceItem, EvidenceItem, bool, str, dict]:
+        candidate_index, item_a, item_b = candidate
+        started = perf_counter()
+        try:
+            verdict = llm.judge_conflict(
+                item_a.claim,
+                item_b.claim,
+                f"{item_a.source.uri} {item_a.source.location or ''}".strip(),
+                f"{item_b.source.uri} {item_b.source.location or ''}".strip(),
+            )
+            return (
+                candidate_index,
+                item_a,
+                item_b,
+                bool(verdict.get("is_conflicting")),
+                verdict.get("reason", "") or "",
+                {
+                    "stage": "evidence_assembly",
+                    "operation": "judge_conflict",
+                    "status": "success",
+                    "duration_ms": (perf_counter() - started) * 1000,
+                    "detail": f"Judged conflict pair {item_a.id}/{item_b.id}.",
+                    "metadata": {
+                        "item_a_id": item_a.id,
+                        "item_b_id": item_b.id,
+                        "item_a_sub_question_id": item_a.sub_question_id,
+                        "item_b_sub_question_id": item_b.sub_question_id,
+                        "is_conflicting": bool(verdict.get("is_conflicting")),
+                    },
+                },
+            )
+        except Exception:
+            return (
+                candidate_index,
+                item_a,
+                item_b,
+                False,
+                "",
+                {
+                    "stage": "evidence_assembly",
+                    "operation": "judge_conflict",
+                    "status": "fallback",
+                    "duration_ms": (perf_counter() - started) * 1000,
+                    "detail": f"Conflict judge failed for pair {item_a.id}/{item_b.id}; treating as non-conflicting.",
+                    "fallback_used": True,
+                    "metadata": {"item_a_id": item_a.id, "item_b_id": item_b.id},
+                },
+            )
+
+    judge_results: list[tuple[int, EvidenceItem, EvidenceItem, bool, str, dict]] = []
+    if judge_candidates:
+        workers = max(1, min(judge_workers, len(judge_candidates)))
+        if workers == 1:
+            judge_results = [judge_pair(candidate) for candidate in judge_candidates]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                futures = [executor.submit(judge_pair, candidate) for candidate in judge_candidates]
+                judge_results = [future.result() for future in as_completed(futures)]
+
+    for _, _, _, _, _, trace_payload in sorted(judge_results, key=lambda result: result[0]):
+        if trace is not None:
+            trace(trace_payload)
+
+    for candidate_index, item_a, item_b, is_conflicting, reason, _ in judge_results:
+        if is_conflicting:
+            detected.append((candidate_index, item_a, item_b, reason or "Claims conflict."))
+
+    for counter, (_, item_a, item_b, reason) in enumerate(sorted(detected, key=lambda item: item[0]), start=1):
+        conflicts.append(
                 ConflictPair(
                     id=f"CP{counter}",
                     item_a_id=item_a.id,
                     item_b_id=item_b.id,
                     reason=reason or "Claims conflict.",
                 )
-            )
-            item_a.conflicts_with.append(item_b.id)
-            item_b.conflicts_with.append(item_a.id)
-            counter += 1
+        )
+        item_a.conflicts_with.append(item_b.id)
+        item_b.conflicts_with.append(item_a.id)
     return conflicts

@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 from dossier_agent.models import EvidenceItem, SourceInput, SourceRef
@@ -106,6 +107,29 @@ def test_conflict_detection_ignores_news_item_ordinals() -> None:
     conflicts = detect_conflicts(items, FakeLLMClient())
 
     assert conflicts == []
+
+
+class SlowJudgeLLM(FakeLLMClient):
+    def judge_conflict(self, claim_a: str, claim_b: str, source_a: str, source_b: str) -> dict[str, object]:
+        if "first" in claim_a.lower() or "first" in claim_b.lower():
+            time.sleep(0.03)
+        return {"is_conflicting": True, "reason": f"judge:{claim_a[:5]}:{claim_b[:5]}"}
+
+
+def test_conflict_detection_parallel_judge_preserves_pair_order() -> None:
+    items = [
+        make_item("E1", "Operating margin first topic requires review in 2024."),
+        make_item("E2", "Operating margin second topic requires review in 2024."),
+        make_item("E3", "Operating margin third topic requires review in 2024."),
+    ]
+
+    conflicts = detect_conflicts(items, SlowJudgeLLM(), judge_workers=3)
+
+    assert [(conflict.item_a_id, conflict.item_b_id) for conflict in conflicts] == [
+        ("E1", "E2"),
+        ("E1", "E3"),
+        ("E2", "E3"),
+    ]
 
 
 def test_structure_evidence_keeps_concentration_and_renewal_quality_claims() -> None:

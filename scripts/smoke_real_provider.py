@@ -27,6 +27,7 @@ def main() -> None:
         provider_profile=settings.provider_profile,
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
+        response_cache_max_items=settings.openai_response_cache_max_items,
     )
 
     print("== Provider Config ==")
@@ -34,6 +35,8 @@ def main() -> None:
         f"model={settings.openai_model} profile={settings.provider_profile} "
         f"reasoning_effort={settings.openai_reasoning_effort or 'default'} "
         f"audit_reasoning_effort={settings.openai_audit_reasoning_effort or 'default'} "
+        f"cache_items={settings.openai_response_cache_max_items} "
+        f"conflict_workers={settings.conflict_judge_workers} "
         f"timeout={settings.openai_timeout_seconds}s retries={settings.openai_max_retries}"
     )
 
@@ -50,7 +53,7 @@ def main() -> None:
 
     print("\n== Full Workflow ==")
     payload = json.loads((Path(__file__).resolve().parent.parent / "demo" / "conflicting_company_texts.json").read_text(encoding="utf-8"))
-    workflow = WorkflowService(repo=InMemoryRunRepository(), llm=llm)
+    workflow = WorkflowService(repo=InMemoryRunRepository(), llm=llm, conflict_judge_workers=settings.conflict_judge_workers)
     question = payload["question"]
     sources = [SourceInput.model_validate(source) for source in payload["sources"]]
 

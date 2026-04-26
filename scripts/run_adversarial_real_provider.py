@@ -55,6 +55,7 @@ def _build_provider() -> OpenAIClient:
         provider_profile=settings.provider_profile,
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
+        response_cache_max_items=settings.openai_response_cache_max_items,
     )
 
 
@@ -171,7 +172,11 @@ def main() -> None:
     suite_started = perf_counter()
     for task in tasks:
         print(f"\n-- {task.task_id} --")
-        workflow = WorkflowService(repo=InMemoryRunRepository(), llm=_build_provider())
+        workflow = WorkflowService(
+            repo=InMemoryRunRepository(),
+            llm=_build_provider(),
+            conflict_judge_workers=get_settings().conflict_judge_workers,
+        )
         started = perf_counter()
         try:
             state = workflow.create_run(task.question, task.sources)
