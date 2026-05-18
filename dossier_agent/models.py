@@ -53,6 +53,9 @@ LLMTraceStatus = Literal["started", "success", "fallback", "error", "skipped"]
 MultiAgentRole = Literal["bull_case", "bear_case", "audit"]
 MultiAgentFindingSeverity = Literal["info", "warning", "critical"]
 MultiAgentDecisionImpact = Literal["publish", "needs_review", "blocked"]
+FirewallFindingType = Literal["prompt_injection", "untrusted_source", "stale_source", "sensitive_instruction", "html_noise"]
+IntegrityGateDecision = Literal["pass", "warn", "block"]
+RedTeamScenarioStatus = Literal["pass", "fail"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -421,6 +424,71 @@ class MultiAgentReviewReport(BaseModel):
     recommended_actions: list[str] = Field(default_factory=list)
     summary: str
     confidence_budget: ConfidenceBudgetReport
+
+
+class EvidenceFirewallFinding(BaseModel):
+    finding_id: str = Field(default_factory=lambda: str(uuid4()))
+    finding_type: FirewallFindingType
+    severity: PolicyCheckSeverity = "warning"
+    source_label: str | None = None
+    source_uri: str | None = None
+    evidence_id: str | None = None
+    detail: str
+    recommended_action: str
+
+
+class EvidenceFirewallReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    blocked: bool = False
+    finding_count: int = 0
+    findings: list[EvidenceFirewallFinding] = Field(default_factory=list)
+    sanitized_evidence_ids: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReplayHarnessReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    replay_fingerprint: str
+    deterministic_replay_possible: bool
+    matched_current_state: bool
+    checked_step_count: int = 0
+    mismatches: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoIntegrityGateReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    decision: IntegrityGateDecision
+    gate_count: int = 0
+    pass_count: int = 0
+    warn_count: int = 0
+    block_count: int = 0
+    checks: list[PolicyCheck] = Field(default_factory=list)
+    confidence_budget: ConfidenceBudgetReport
+    multi_agent_review: MultiAgentReviewReport
+    evidence_firewall: EvidenceFirewallReport
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class RedTeamScenarioResult(BaseModel):
+    name: str
+    status: RedTeamScenarioStatus
+    attack_type: str
+    expected_control: str
+    detail: str
+    artifacts: dict[str, Any] = Field(default_factory=dict)
+
+
+class RedTeamHarnessReport(BaseModel):
+    generated_at: datetime = Field(default_factory=utcnow)
+    total_scenarios: int = 0
+    passed_scenarios: int = 0
+    pass_rate: float = 0.0
+    results: list[RedTeamScenarioResult] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class FailureInjectionResult(BaseModel):

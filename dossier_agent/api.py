@@ -16,6 +16,7 @@ from dossier_agent.models import (
     ClaimSupportMatrix,
     ConfidenceBudgetReport,
     ConflictCard,
+    EvidenceFirewallReport,
     EvidenceItem,
     EvidenceGapReport,
     EvidenceGraph,
@@ -30,6 +31,7 @@ from dossier_agent.models import (
     LLMTraceEvent,
     MemorySuggestion,
     MetricDelta,
+    MemoIntegrityGateReport,
     MultiAgentReviewReport,
     NotificationRecord,
     OpsCycleRecord,
@@ -46,6 +48,8 @@ from dossier_agent.models import (
     ProviderBenchmarkRow,
     QueueAnalytics,
     QueueEscalation,
+    RedTeamHarnessReport,
+    ReplayHarnessReport,
     ReviewAction,
     ReviewDecision,
     ReviewPayload,
@@ -79,6 +83,7 @@ from dossier_agent.services.eval import (
     eval_temporal_consistency,
 )
 from dossier_agent.services.evidence_graph import build_evidence_graph
+from dossier_agent.services.evidence_firewall import build_evidence_firewall_report
 from dossier_agent.services.confidence import build_confidence_budget_report
 from dossier_agent.services.fake_llm import FakeLLMClient
 from dossier_agent.services.failure_injection import run_failure_injection_demo
@@ -87,6 +92,7 @@ from dossier_agent.services.gaps import build_evidence_gap_report
 from dossier_agent.services.gold import GoldRegressionResult, run_gold_regression
 from dossier_agent.services.graph_trace import build_graph_trace
 from dossier_agent.services.guardrails import build_policy_check_report
+from dossier_agent.services.integrity_gate import build_memo_integrity_gate_report
 from dossier_agent.services.interview import build_interview_demo_bundle, build_interview_packet
 from dossier_agent.services.memory import build_memory_suggestions
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
@@ -96,6 +102,8 @@ from dossier_agent.services.diagnostics import summarize_trace
 from dossier_agent.services.data_sources import default_data_source_registry
 from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
 from dossier_agent.services.provider_usage import summarize_provider_usage
+from dossier_agent.services.red_team_harness import run_red_team_harness
+from dossier_agent.services.replay_harness import build_replay_harness_report
 from dossier_agent.services.risk_dossier import (
     SourceBuildError,
     auto_keep_both_conflict_actions,
@@ -2124,9 +2132,28 @@ def create_app(
         state = app.state.workflow.get_run(run_id)
         return build_multi_agent_review_report(state)
 
+    @app.get("/api/runs/{run_id}/evidence-firewall", response_model=EvidenceFirewallReport)
+    async def get_evidence_firewall(run_id: str) -> EvidenceFirewallReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_evidence_firewall_report(state)
+
+    @app.get("/api/runs/{run_id}/replay-harness", response_model=ReplayHarnessReport)
+    async def get_replay_harness(run_id: str, expected_fingerprint: str | None = None) -> ReplayHarnessReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_replay_harness_report(state, expected_fingerprint=expected_fingerprint)
+
+    @app.get("/api/runs/{run_id}/memo-integrity-gate", response_model=MemoIntegrityGateReport)
+    async def get_memo_integrity_gate(run_id: str) -> MemoIntegrityGateReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_memo_integrity_gate_report(state)
+
     @app.post("/api/failure-injection/demo", response_model=FailureInjectionReport)
     async def run_failure_injection_demo_endpoint(limit: int = 0) -> FailureInjectionReport:
         return run_failure_injection_demo(limit=limit)
+
+    @app.post("/api/red-team-harness/run", response_model=RedTeamHarnessReport)
+    async def run_red_team_harness_endpoint(limit: int = 0) -> RedTeamHarnessReport:
+        return run_red_team_harness(limit=limit)
 
     @app.get("/api/runs/{run_id}/provider-usage", response_model=ProviderUsageSummary)
     async def get_run_provider_usage(run_id: str) -> ProviderUsageSummary:

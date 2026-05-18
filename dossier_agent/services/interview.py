@@ -139,6 +139,7 @@ def build_interview_packet(
         "Open the Flight Recorder: each step has input/output hashes and a replay fingerprint for postmortems.",
         "Open the Confidence Budget: completed output can still be blocked if evidence/support/policy quality is weak.",
         "Run Multi-Agent Review Mode: bull, bear, and audit reviewers pressure-test the same approved evidence without taking over the workflow.",
+        "Close with the harness stack: Evidence Firewall, Replay Harness, Red Team Harness, Memo Integrity Gate, and Agent Flight Recorder.",
         "Run Failure Injection: provider failures and hallucinated citations still complete without citation pollution.",
     ]
     architecture_bullets = [
@@ -148,6 +149,7 @@ def build_interview_packet(
         "Provider operations are observable through cache status, token usage, estimated cost, duration, and per-stage summaries.",
         "Queue execution supports concurrency limits and duplicate active-job protection.",
         "Multi-agent mode is bounded: reviewer agents can critique, but cannot create facts or override evidence approval.",
+        "Interview harnesses turn agent safety into runnable artifacts: firewall findings, replay fingerprints, red-team pass rate, and integrity gate decisions.",
     ]
     demo_commands = [
         "python scripts/run_interview_demo.py --json-out /tmp/dossier_interview_demo.json --markdown-out /tmp/dossier_interview_demo.md",
@@ -156,6 +158,10 @@ def build_interview_packet(
         "curl http://127.0.0.1:8000/api/runs/{run_id}/flight-recorder",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/confidence-budget",
         "curl -X POST http://127.0.0.1:8000/api/runs/{run_id}/multi-agent-review",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/evidence-firewall",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/replay-harness",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/memo-integrity-gate",
+        "python scripts/run_red_team_harness.py --json-out /tmp/dossier_red_team_harness.json",
     ]
     failure_passed = failure_injection.get("passed_profiles", 0)
     failure_total = failure_injection.get("total_profiles", 0)
@@ -181,6 +187,7 @@ def build_interview_packet(
         "Google News RSS is headline/summary context, not full article extraction.",
         "Confidence score is an operational heuristic, not a statistical probability.",
         "Flight recorder hashes enable replay auditing, but full deterministic provider replay requires persisted provider responses.",
+        "Replay Harness currently verifies state-level fingerprints; full provider-response replay needs persisted provider response bodies.",
     ]
     markdown_lines = [
         "# Dossier Agent Interview Packet",
