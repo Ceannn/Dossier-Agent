@@ -35,7 +35,7 @@ def build_policy_check_report(state: RunState) -> PolicyCheckReport:
 
     if state.final_memo:
         approved_items = [item for item in state.evidence_items if item.id in state.approved_evidence_ids]
-        citation_issues = verify_citations(state.final_memo.markdown, approved_items, state.evidence_items)
+        citation_issues = verify_citations(state.memo_draft, approved_items, state.evidence_items)
         checks.append(
             PolicyCheck(
                 policy_id="citation.integrity_p0",
@@ -49,7 +49,7 @@ def build_policy_check_report(state: RunState) -> PolicyCheckReport:
                 ),
             )
         )
-        matrix = build_claim_support_matrix(state.run_id, state.final_memo.markdown, state.final_memo.evidence_appendix)
+        matrix = build_claim_support_matrix(state.run_id, state.memo_draft, state.final_memo.evidence_appendix)
         weak_rows = [row for row in matrix.rows if row.support_label in {"weak", "unsupported"}]
         checks.append(
             PolicyCheck(

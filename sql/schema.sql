@@ -205,6 +205,32 @@ CREATE TABLE IF NOT EXISTS interview_demo_bundles (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS provider_cache_entries (
+    cache_key TEXT PRIMARY KEY,
+    response_text TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ,
+    last_hit_at TIMESTAMPTZ,
+    hit_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS provider_call_records (
+    call_id UUID PRIMARY KEY,
+    run_id UUID REFERENCES runs(run_id) ON DELETE SET NULL,
+    model TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT '',
+    operation TEXT NOT NULL DEFAULT '',
+    cache_status TEXT NOT NULL,
+    duration_ms DOUBLE PRECISION NOT NULL DEFAULT 0,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    total_tokens INTEGER,
+    estimated_cost_usd DOUBLE PRECISION,
+    status TEXT NOT NULL,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status);
 CREATE INDEX IF NOT EXISTS idx_runs_review_stage ON runs(review_stage, updated_at);
 CREATE INDEX IF NOT EXISTS idx_runs_priority_due ON runs(priority, due_at);
@@ -223,3 +249,6 @@ CREATE INDEX IF NOT EXISTS idx_sla_policy_overrides_actor_id ON sla_policy_overr
 CREATE INDEX IF NOT EXISTS idx_weekly_ops_reports_actor_id ON weekly_ops_reports(actor_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_prompt_eval_suites_actor_id ON prompt_eval_suites(actor_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_interview_demo_bundles_generated_by ON interview_demo_bundles(generated_by, created_at);
+CREATE INDEX IF NOT EXISTS idx_provider_cache_last_hit ON provider_cache_entries(last_hit_at);
+CREATE INDEX IF NOT EXISTS idx_provider_call_records_run_id ON provider_call_records(run_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_provider_call_records_grouping ON provider_call_records(model, stage, cache_status);

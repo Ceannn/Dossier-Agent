@@ -37,6 +37,8 @@ JobType = Literal["create_run", "resume_run"]
 JobStatus = Literal["pending", "running", "completed", "failed"]
 AlignmentLabel = Literal["fully_supported", "partially_supported", "not_supported"]
 SupportLabel = Literal["strong", "partial", "weak", "unsupported"]
+ProviderCacheStatus = Literal["hit", "miss", "bypass", "expired"]
+ProviderCallStatus = Literal["success", "error"]
 EvalType = Literal["p1_alignment", "p1_source_reliability", "p1_temporal_consistency", "p1_support_matrix"]
 RetrievalMode = Literal["fake", "embedding"]
 EvidenceGraphNodeType = Literal["source", "chunk", "extraction", "evidence", "conflict", "section", "citation"]
@@ -77,6 +79,7 @@ class SourceInput(BaseModel):
     type: SourceType
     content: str
     label: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("content")
     @classmethod
@@ -118,6 +121,7 @@ class LoadedSource(BaseModel):
     source: SourceRef
     extraction_method: ExtractionMethod
     segments: list[LoadedSegment] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvidenceItem(BaseModel):
@@ -293,6 +297,111 @@ class LLMTraceEvent(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class ProviderCallRecord(BaseModel):
+    call_id: str = Field(default_factory=lambda: str(uuid4()))
+    run_id: str | None = None
+    model: str
+    stage: str = ""
+    operation: str = ""
+    cache_status: ProviderCacheStatus = "bypass"
+    duration_ms: float = 0.0
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    estimated_cost_usd: float | None = None
+    status: ProviderCallStatus = "success"
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ProviderCacheStats(BaseModel):
+    backend: str
+    entries: int = 0
+    hits: int = 0
+    misses: int = 0
+    hit_rate: float = 0.0
+    last_hit_at: datetime | None = None
+
+
+class ProviderUsageSummary(BaseModel):
+    scope: str
+    call_count: int = 0
+    cache_hits: int = 0
+    cache_misses: int = 0
+    cache_hit_rate: float = 0.0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float | None = None
+    by_model: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    by_stage: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    by_cache_status: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class FlightRecorderStep(BaseModel):
+    step_id: str
+    label: str
+    status: str
+    input_hash: str = ""
+    output_hash: str = ""
+    input_summary: str = ""
+    output_summary: str = ""
+    duration_ms: float | None = None
+    fallback_used: bool = False
+    provider_call_ids: list[str] = Field(default_factory=list)
+    token_usage: dict[str, int] = Field(default_factory=dict)
+    estimated_cost_usd: float | None = None
+    cited_evidence_ids: list[str] = Field(default_factory=list)
+    policy_outcomes: list[str] = Field(default_factory=list)
+    error_snapshot: str | None = None
+
+
+class FlightRecorderReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    question_hash: str
+    source_hash: str
+    replay_fingerprint: str
+    final_status: RunStatus
+    steps: list[FlightRecorderStep] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConfidenceBudgetComponent(BaseModel):
+    component_id: str
+    label: str
+    score: float
+    weight: float
+    status: Literal["pass", "warn", "fail"]
+    detail: str
+
+
+class ConfidenceBudgetReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    confidence_score: float
+    safe_to_publish: bool
+    decision: Literal["publish", "needs_review", "blocked"]
+    blocking_risks: list[str] = Field(default_factory=list)
+    components: list[ConfidenceBudgetComponent] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class FailureInjectionResult(BaseModel):
+    profile: str
+    passed: bool
+    elapsed_seconds: float
+    summary: dict[str, Any] = Field(default_factory=dict)
+    checks: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class FailureInjectionReport(BaseModel):
+    total_profiles: int
+    passed_profiles: int
+    elapsed_seconds: float
+    results: list[FailureInjectionResult] = Field(default_factory=list)
+
+
 class SourceChunk(BaseModel):
     chunk_id: str
     source_uri: str
@@ -445,6 +554,21 @@ class InterviewDemoBundle(BaseModel):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class InterviewPacket(BaseModel):
+    packet_id: str = Field(default_factory=lambda: str(uuid4()))
+    generated_by: str
+    title: str = "Dossier Agent Interview Packet"
+    elevator_pitch: str
+    talk_track: list[str] = Field(default_factory=list)
+    architecture_bullets: list[str] = Field(default_factory=list)
+    demo_commands: list[str] = Field(default_factory=list)
+    acceptance_checks: list[str] = Field(default_factory=list)
+    known_limitations: list[str] = Field(default_factory=list)
+    markdown: str
+    artifacts: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class ArtifactVersion(BaseModel):
     version_id: str = Field(default_factory=lambda: str(uuid4()))
     run_id: str
@@ -562,6 +686,9 @@ class PortfolioHealthSummary(BaseModel):
     fallback_heavy_runs: int = 0
     unstable_run_count: int = 0
     avg_provider_call_ms: float = 0.0
+    provider_cache_hit_rate: float = 0.0
+    total_provider_tokens: int = 0
+    estimated_provider_cost_usd: float | None = None
     avg_owner_wait_hours: float = 0.0
     avg_reviewer_wait_hours: float = 0.0
     review_rework_rate: float = 0.0

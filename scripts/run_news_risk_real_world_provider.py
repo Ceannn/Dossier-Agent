@@ -19,7 +19,9 @@ from dossier_agent.config import get_settings
 from dossier_agent.models import ReviewAction, SourceInput
 from dossier_agent.repository import InMemoryRunRepository
 from dossier_agent.services.diagnostics import summarize_trace
+from dossier_agent.services.data_sources import default_data_source_registry
 from dossier_agent.services.llm import OpenAIClient
+from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
 from dossier_agent.workflow import WorkflowService
 
 
@@ -94,6 +96,8 @@ def _build_provider() -> OpenAIClient:
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
         response_cache_max_items=settings.openai_response_cache_max_items,
+        cache_store=build_provider_cache_store(settings),
+        pricing=load_pricing_config(settings.openai_provider_pricing_json),
     )
 
 
@@ -220,7 +224,22 @@ def _build_news_source(task: NewsRiskTask, limit: int = 8) -> SourceInput:
 
 
 def _sources_for_task(task: NewsRiskTask) -> list[SourceInput]:
-    return [_build_risk_source(task), _build_news_source(task)]
+    registry = default_data_source_registry()
+    risk_source = registry.preview(
+        {
+            "adapter": "sec_10k_risk",
+            "cik": task.cik,
+            "company": task.company,
+            "ticker": task.ticker,
+        }
+    )
+    news_source = registry.preview(
+        {
+            "adapter": "google_news_rss",
+            "query": task.news_query,
+        }
+    )
+    return risk_source + news_source
 
 
 def _resolve_actions(state) -> list[ReviewAction]:

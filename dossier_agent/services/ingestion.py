@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 
+from dossier_agent.config import get_settings
 from dossier_agent.models import (
     LoadedSegment,
     LoadedSource,
@@ -26,6 +27,8 @@ class _HTMLToTextParser(HTMLParser):
         self._title_parts: list[str] = []
         self._skip_depth = 0
         self._in_title = False
+        self.canonical_url: str | None = None
+        self.published_time: str | None = None
 
     @property
     def title(self) -> str | None:
@@ -33,16 +36,23 @@ class _HTMLToTextParser(HTMLParser):
         return title or None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in {"script", "style"}:
+        attrs_map = {key.lower(): value for key, value in attrs if key and value}
+        if tag in {"script", "style", "nav", "footer", "header", "aside"}:
             self._skip_depth += 1
             return
         if tag == "title":
             self._in_title = True
+        if tag == "link" and attrs_map.get("rel") == "canonical":
+            self.canonical_url = attrs_map.get("href")
+        if tag == "meta":
+            name = (attrs_map.get("name") or attrs_map.get("property") or "").lower()
+            if name in {"article:published_time", "date", "pubdate", "publishdate"}:
+                self.published_time = attrs_map.get("content")
         if tag in {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6"}:
             self._parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style"} and self._skip_depth > 0:
+        if tag in {"script", "style", "nav", "footer", "header", "aside"} and self._skip_depth > 0:
             self._skip_depth -= 1
             return
         if tag == "title":
@@ -179,10 +189,65 @@ def _fetch_url_payload(url: str) -> tuple[bytes, str]:
     return response.content, media_type or "application/octet-stream"
 
 
-def _html_to_text(raw_html: str) -> tuple[str, str | None]:
+def _html_to_text(raw_html: str) -> tuple[str, str | None, dict[str, str]]:
     parser = _HTMLToTextParser()
     parser.feed(raw_html)
-    return parser.get_text(), parser.title
+    metadata = {
+        key: value
+        for key, value in {
+            "canonical_url": parser.canonical_url,
+            "published_time": parser.published_time,
+            "extractor": "simple",
+        }.items()
+        if value
+    }
+    return parser.get_text(), parser.title, metadata
+
+
+def _trafilatura_extract(raw_html: str, url: str) -> tuple[str, str | None, dict[str, str]]:
+    try:
+        import trafilatura
+        from trafilatura.metadata import extract_metadata
+    except ImportError as exc:
+        raise RuntimeError("trafilatura is not installed.") from exc
+
+    text = trafilatura.extract(
+        raw_html,
+        url=url,
+        include_comments=False,
+        include_tables=True,
+        output_format="txt",
+    )
+    if not text or len(text.strip()) < 20:
+        raise RuntimeError("trafilatura did not return enough readable text.")
+    metadata = extract_metadata(raw_html, default_url=url)
+    title = getattr(metadata, "title", None) if metadata else None
+    canonical_url = getattr(metadata, "url", None) if metadata else None
+    published_time = getattr(metadata, "date", None) if metadata else None
+    return (
+        text,
+        title,
+        {
+            key: value
+            for key, value in {
+                "canonical_url": canonical_url,
+                "published_time": published_time,
+                "extractor": "trafilatura",
+            }.items()
+            if value
+        },
+    )
+
+
+def _dedupe_title_paragraphs(paragraphs: list[str], title: str | None) -> list[str]:
+    if not title:
+        return paragraphs
+    normalized_title = " ".join(title.lower().split())
+    return [
+        paragraph
+        for paragraph in paragraphs
+        if " ".join(paragraph.lower().split()) != normalized_title
+    ]
 
 
 def _extract_pdf_segments(pdf_bytes: bytes) -> list[LoadedSegment]:
@@ -212,19 +277,27 @@ def _load_url_source(source: SourceInput) -> LoadedSource:
     title = source.label
     extraction_method = "url_fetch"
 
+    metadata: dict[str, str] = {}
     if media_type == "application/pdf" or uri.lower().endswith(".pdf"):
         segments = _extract_pdf_segments(payload)
         extraction_method = "pdf_parse"
     else:
         raw_text = payload.decode("utf-8", errors="ignore")
         if media_type in {"text/html", "application/xhtml+xml"} or "<html" in raw_text.lower():
-            readable_text, discovered_title = _html_to_text(raw_text)
+            extractor = get_settings().web_extractor
+            try:
+                if extractor == "simple":
+                    raise RuntimeError("Simple extractor requested.")
+                readable_text, discovered_title, metadata = _trafilatura_extract(raw_text, uri)
+            except Exception:
+                readable_text, discovered_title, metadata = _html_to_text(raw_text)
             title = title or discovered_title
         else:
             readable_text = raw_text
+        paragraphs = _dedupe_title_paragraphs(split_into_paragraphs(readable_text), title)
         segments = [
             LoadedSegment(location=f"Paragraph {paragraph_index}", content=paragraph)
-            for paragraph_index, paragraph in enumerate(split_into_paragraphs(readable_text), start=1)
+            for paragraph_index, paragraph in enumerate(paragraphs, start=1)
         ]
 
     source_ref = SourceRef(
@@ -233,7 +306,7 @@ def _load_url_source(source: SourceInput) -> LoadedSource:
         title=title or uri,
     )
     _require_meaningful_segments(segments, source_ref.title or source_ref.uri)
-    return LoadedSource(source=source_ref, extraction_method=extraction_method, segments=segments)
+    return LoadedSource(source=source_ref, extraction_method=extraction_method, segments=segments, metadata=metadata)
 
 
 def _load_pdf_source(source: SourceInput) -> LoadedSource:

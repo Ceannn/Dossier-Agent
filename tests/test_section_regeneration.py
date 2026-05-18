@@ -13,7 +13,7 @@ from tests.test_api_smoke import wait_for_status
 
 def build_client() -> ApiHarness:
     workflow = WorkflowService(repo=InMemoryRunRepository(), llm=FakeLLMClient())
-    app = create_app(settings=Settings(openai_api_key="test-key"), workflow=workflow)
+    app = create_app(settings=Settings(openai_api_key="test-key", openai_response_cache_backend="off"), workflow=workflow)
     return ApiHarness(app)
 
 

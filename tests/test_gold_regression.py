@@ -10,7 +10,7 @@ from tests.fakes import FakeLLMClient
 
 def build_client() -> ApiHarness:
     workflow = WorkflowService(repo=InMemoryRunRepository(), llm=FakeLLMClient())
-    app = create_app(settings=Settings(openai_api_key="test-key"), workflow=workflow)
+    app = create_app(settings=Settings(openai_api_key="test-key", openai_response_cache_backend="off"), workflow=workflow)
     return ApiHarness(app)
 
 

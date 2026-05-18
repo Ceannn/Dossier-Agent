@@ -60,7 +60,9 @@ STOPWORDS = {
 }
 
 METRIC_FAMILIES: dict[str, set[str]] = {
-    "revenue": {"sales", "demand", "growth", "grew", "flat", "declined", "fell", "rose"},
+    "revenue": {"revenue", "revenues", "sales"},
+    "income": {"income", "earnings", "profit", "profits", "loss"},
+    "operating_income": {"operating income", "operating loss"},
     "margin": {"margin", "margins", "profitability"},
     "retention": {"retention", "installed", "durable"},
     "concentration": {"concentration", "account", "accounts", "customer", "customers"},
@@ -80,6 +82,9 @@ GENERIC_TOPIC_TOKENS = {
     "demand",
     "growth",
     "revenue",
+    "income",
+    "earnings",
+    "profit",
     "margin",
     "retention",
     "risk",
@@ -89,6 +94,7 @@ GENERIC_TOPIC_TOKENS = {
 }
 NEGATIVE_MARKERS = {"flat", "declined", "down", "fell", "weakened", "weaker"}
 POSITIVE_MARKERS = {"grew", "increased", "rose", "improved", "up", "stronger"}
+REVENUE_MOVEMENT_MARKERS = NEGATIVE_MARKERS | POSITIVE_MARKERS | {"growth", "demand", "sales"}
 HALF_MARKERS = {"first half", "second half", "1h", "2h"}
 QUARTER_MARKERS = {"q1", "q2", "q3", "q4"}
 
@@ -106,17 +112,43 @@ def _metric_text(text: str) -> str:
 
 
 def _numbers(text: str) -> set[str]:
-    return set(re.findall(r"\d+(?:\.\d+)?%?", _metric_text(text)))
+    values: set[str] = set()
+    metric_text = _metric_text(text)
+    for match in re.finditer(r"\$?\d+(?:\.\d+)?%?", metric_text):
+        token = match.group(0)
+        bare = token.lstrip("$").rstrip("%")
+        tail = metric_text[match.end() : match.end() + 16].lower()
+        is_year = bool(re.fullmatch(r"(?:19|20)\d{2}", bare))
+        is_metric_value = (
+            token.startswith("$")
+            or token.endswith("%")
+            or bool(re.match(r"\s*(?:million|billion|trillion)\b", tail))
+        )
+        if is_year or not is_metric_value:
+            continue
+        values.add(token)
+    return values
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(phrase)}\b", text))
 
 
 def _metric_families(item: EvidenceItem) -> set[str]:
-    tokens = _tokens(item.claim)
-    families = {
-        family
-        for family, keywords in METRIC_FAMILIES.items()
-        if family not in {"revenue", "concentration"} and tokens & keywords
-    }
     lowered = item.claim.lower()
+    tokens = _tokens(item.claim)
+    families: set[str] = set()
+    if tokens & {"revenue", "revenues", "sales"}:
+        families.add("revenue")
+    if _has_phrase(lowered, "net income") or tokens & {"earnings", "profit", "profits", "loss"}:
+        families.add("income")
+    if _has_phrase(lowered, "operating income") or _has_phrase(lowered, "operating loss"):
+        families.add("operating_income")
+    for family, keywords in METRIC_FAMILIES.items():
+        if family in {"revenue", "income", "operating_income", "concentration"}:
+            continue
+        if tokens & keywords:
+            families.add(family)
     concentration_signal = (
         "concentration" in tokens
         or "account" in tokens
@@ -127,15 +159,8 @@ def _metric_families(item: EvidenceItem) -> set[str]:
     )
     if concentration_signal:
         families.add("concentration")
-    revenue_signal = (
-        "revenue" in tokens
-        and bool(tokens & {"grew", "growth", "flat", "declined", "fell", "rose", "demand", "sales"})
-    ) or bool(tokens & METRIC_FAMILIES["revenue"])
-
-    if "concentration" in families and "revenue" in tokens and not bool(tokens & METRIC_FAMILIES["revenue"]):
-        revenue_signal = False
-    if revenue_signal:
-        families.add("revenue")
+    if "concentration" in families and "revenue" in families and not (tokens & REVENUE_MOVEMENT_MARKERS):
+        families.remove("revenue")
     return families
 
 
@@ -156,6 +181,8 @@ def _time_markers(text: str) -> set[str]:
     markers = set(re.findall(r"\b(?:19|20)\d{2}\b", lowered))
     markers |= {marker for marker in QUARTER_MARKERS if marker in lowered}
     markers |= {marker for marker in HALF_MARKERS if marker in lowered}
+    if re.search(r"\b(?:fy|fiscal year|annual|full year)\s*(?:19|20)?\d{0,2}\b", lowered):
+        markers.add("annual")
     if "next year" in lowered:
         markers.add("next_year")
     if "future" in lowered:
@@ -165,11 +192,28 @@ def _time_markers(text: str) -> set[str]:
     return markers
 
 
+def _has_period_granularity(markers: set[str], granularities: set[str]) -> bool:
+    return bool(markers & granularities)
+
+
 def _same_timeframe(item_a: EvidenceItem, item_b: EvidenceItem) -> bool:
     markers_a = _time_markers(item_a.claim)
     markers_b = _time_markers(item_b.claim)
     if not markers_a or not markers_b:
         return _future_looking(item_a.claim) == _future_looking(item_b.claim)
+    quarter_a = _has_period_granularity(markers_a, QUARTER_MARKERS)
+    quarter_b = _has_period_granularity(markers_b, QUARTER_MARKERS)
+    half_a = _has_period_granularity(markers_a, HALF_MARKERS)
+    half_b = _has_period_granularity(markers_b, HALF_MARKERS)
+    annual_a = "annual" in markers_a
+    annual_b = "annual" in markers_b
+    if quarter_a != quarter_b:
+        return False
+    shared_years = {marker for marker in markers_a & markers_b if re.fullmatch(r"(?:19|20)\d{2}", marker)}
+    if half_a != half_b and not shared_years:
+        return False
+    if (annual_a != annual_b) and (quarter_a or quarter_b or half_a or half_b):
+        return False
     return bool(markers_a & markers_b)
 
 

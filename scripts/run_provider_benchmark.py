@@ -9,6 +9,7 @@ from dossier_agent.models import SourceInput
 from dossier_agent.services.benchmark import build_benchmark_report
 from dossier_agent.services.fake_llm import FakeLLMClient
 from dossier_agent.services.llm import OpenAIClient
+from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
 
 
 def _build_current_provider(profile: str) -> OpenAIClient:
@@ -26,6 +27,8 @@ def _build_current_provider(profile: str) -> OpenAIClient:
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
         response_cache_max_items=settings.openai_response_cache_max_items,
+        cache_store=build_provider_cache_store(settings),
+        pricing=load_pricing_config(settings.openai_provider_pricing_json),
     )
 
 

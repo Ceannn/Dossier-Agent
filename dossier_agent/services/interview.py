@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from dossier_agent.models import (
+    ConfidenceBudgetReport,
+    FlightRecorderReport,
     InterviewDemoBundle,
+    InterviewPacket,
     PromptEvalSuiteRecord,
     ProviderBenchmarkRow,
     RunEvent,
@@ -111,5 +114,98 @@ def build_interview_demo_bundle(
             "support_matrix": support_matrix.model_dump(mode="json") if support_matrix else None,
             "provider_benchmark": [row.model_dump(mode="json") for row in provider_rows],
             "prompt_eval": prompt_suite.model_dump(mode="json") if prompt_suite else None,
+        },
+    )
+
+
+def build_interview_packet(
+    *,
+    actor_id: str,
+    flight_recorder: FlightRecorderReport,
+    confidence_budget: ConfidenceBudgetReport,
+    failure_injection: dict,
+    realistic_stress: dict | None = None,
+) -> InterviewPacket:
+    elevator_pitch = (
+        "Dossier Agent is an evidence-governed research workflow: the LLM can draft, "
+        "but every claim is constrained by typed evidence, citation gates, review decisions, "
+        "flight-recorder replay metadata, failure injection, and a confidence budget."
+    )
+    talk_track = [
+        "Start with the problem: RAG answers are easy to demo but hard to trust in real workflows.",
+        "Show the run: sources become evidence items, conflicts are reviewed, and only approved evidence reaches generation.",
+        "Open the Flight Recorder: each step has input/output hashes and a replay fingerprint for postmortems.",
+        "Open the Confidence Budget: completed output can still be blocked if evidence/support/policy quality is weak.",
+        "Run Failure Injection: provider failures and hallucinated citations still complete without citation pollution.",
+    ]
+    architecture_bullets = [
+        "Typed workflow state with Pydantic models: SourceInput, EvidenceItem, ConflictPair, ReviewDecision, ProviderCallRecord.",
+        "LLM calls sit behind deterministic fallback contracts; model output is never the only control path.",
+        "Trust layer includes citation integrity, evidence gaps, support matrix, policy-as-code checks, and low-confidence points.",
+        "Provider operations are observable through cache status, token usage, estimated cost, duration, and per-stage summaries.",
+        "Queue execution supports concurrency limits and duplicate active-job protection.",
+    ]
+    demo_commands = [
+        "python scripts/run_interview_demo.py --json-out /tmp/dossier_interview_demo.json --markdown-out /tmp/dossier_interview_demo.md",
+        "python scripts/run_resilience_chaos.py --json-out /tmp/dossier_resilience_chaos_interview.json",
+        "python scripts/run_realistic_stress_scenarios.py --json-out /tmp/dossier_realistic_stress_interview.json",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/flight-recorder",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/confidence-budget",
+    ]
+    failure_passed = failure_injection.get("passed_profiles", 0)
+    failure_total = failure_injection.get("total_profiles", 0)
+    stress_summary = realistic_stress or {}
+    acceptance_checks = [
+        f"Failure injection passes {failure_passed}/{failure_total} degradation profiles.",
+        f"Flight recorder replay fingerprint is {flight_recorder.replay_fingerprint}.",
+        f"Confidence budget decision is {confidence_budget.decision} with score {confidence_budget.confidence_score}.",
+        "Citation integrity remains a hard gate; phantom or unapproved citations are removed or blocked.",
+    ]
+    if stress_summary:
+        acceptance_checks.append(
+            f"Realistic stress passes {stress_summary.get('passed_tasks', 0)}/{stress_summary.get('total_tasks', 0)} tasks."
+        )
+    known_limitations = [
+        "Fake LLM mode is intentionally deterministic; real provider quality should be evaluated separately.",
+        "Industry data adapters are shallow in some verticals; banks, pharma, and foreign issuers need deeper source packs.",
+        "Google News RSS is headline/summary context, not full article extraction.",
+        "Confidence score is an operational heuristic, not a statistical probability.",
+        "Flight recorder hashes enable replay auditing, but full deterministic provider replay requires persisted provider responses.",
+    ]
+    markdown_lines = [
+        "# Dossier Agent Interview Packet",
+        "",
+        "## Elevator Pitch",
+        elevator_pitch,
+        "",
+        "## Talk Track",
+        *[f"{index}. {item}" for index, item in enumerate(talk_track, start=1)],
+        "",
+        "## Architecture Signals",
+        *[f"- {item}" for item in architecture_bullets],
+        "",
+        "## Demo Commands",
+        *[f"```bash\n{command}\n```" for command in demo_commands],
+        "",
+        "## Acceptance Checks",
+        *[f"- {item}" for item in acceptance_checks],
+        "",
+        "## Known Limitations",
+        *[f"- {item}" for item in known_limitations],
+    ]
+    return InterviewPacket(
+        generated_by=actor_id,
+        elevator_pitch=elevator_pitch,
+        talk_track=talk_track,
+        architecture_bullets=architecture_bullets,
+        demo_commands=demo_commands,
+        acceptance_checks=acceptance_checks,
+        known_limitations=known_limitations,
+        markdown="\n".join(markdown_lines).strip() + "\n",
+        artifacts={
+            "flight_recorder": flight_recorder.model_dump(mode="json"),
+            "confidence_budget": confidence_budget.model_dump(mode="json"),
+            "failure_injection": failure_injection,
+            "realistic_stress": realistic_stress,
         },
     )

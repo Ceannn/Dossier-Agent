@@ -26,9 +26,16 @@ class Settings:
     openai_max_retries: int = int(os.getenv("OPENAI_MAX_RETRIES", "1"))
     openai_retry_backoff_seconds: float = float(os.getenv("OPENAI_RETRY_BACKOFF_SECONDS", "0.75"))
     openai_response_cache_max_items: int = int(os.getenv("OPENAI_RESPONSE_CACHE_MAX_ITEMS", "512"))
+    openai_response_cache_backend: str = os.getenv("OPENAI_RESPONSE_CACHE_BACKEND", "sqlite")
+    openai_response_cache_path: str = os.getenv("OPENAI_RESPONSE_CACHE_PATH", ".dossier/provider_cache.sqlite3")
+    openai_response_cache_ttl_hours: float = float(os.getenv("OPENAI_RESPONSE_CACHE_TTL_HOURS", "168"))
+    openai_provider_pricing_json: str | None = os.getenv("OPENAI_PROVIDER_PRICING_JSON") or None
     provider_profile: str = os.getenv("DOSSIER_PROVIDER_PROFILE", "balanced")
     conflict_judge_workers: int = int(os.getenv("DOSSIER_CONFLICT_JUDGE_WORKERS", "4"))
     retrieval_mode: str = os.getenv("DOSSIER_RETRIEVAL_MODE", "fake")
+    web_extractor: str = os.getenv("DOSSIER_WEB_EXTRACTOR", "trafilatura")
+    worker_concurrency: int = int(os.getenv("DOSSIER_WORKER_CONCURRENCY", "2"))
+    max_active_jobs: int = int(os.getenv("DOSSIER_MAX_ACTIVE_JOBS", "4"))
     api_host: str = os.getenv("API_HOST", "127.0.0.1")
     api_port: int = int(os.getenv("API_PORT", "8000"))
 

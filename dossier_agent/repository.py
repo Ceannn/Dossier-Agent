@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from threading import Lock
 from typing import Protocol
 
 from psycopg.rows import dict_row
@@ -9,7 +10,7 @@ from psycopg.types.json import Jsonb
 
 from dossier_agent.config import Settings
 from dossier_agent.db import get_connection
-from dossier_agent.models import ArtifactVersion, BenchmarkSnapshotRecord, EvalRecord, InterviewDemoBundle, NotificationRecord, OpsAnomaly, OpsCycleRecord, PortfolioDigestRecord, PromptEvalSuiteRecord, ReviewDecision, RunEvent, RunJob, RunState, SLAPolicyOverrideRecord, WeeklyOpsReportRecord, utcnow
+from dossier_agent.models import ArtifactVersion, BenchmarkSnapshotRecord, EvalRecord, InterviewDemoBundle, NotificationRecord, OpsAnomaly, OpsCycleRecord, PortfolioDigestRecord, PromptEvalSuiteRecord, ProviderCallRecord, ReviewDecision, RunEvent, RunJob, RunState, SLAPolicyOverrideRecord, WeeklyOpsReportRecord, utcnow
 
 
 class RunRepository(Protocol):
@@ -94,6 +95,10 @@ class RunRepository(Protocol):
     def save_interview_demo_bundle(self, record: InterviewDemoBundle) -> InterviewDemoBundle: ...
 
     def list_interview_demo_bundles(self, actor_id: str, limit: int = 20) -> list[InterviewDemoBundle]: ...
+
+    def save_provider_call_record(self, record: ProviderCallRecord) -> ProviderCallRecord: ...
+
+    def list_provider_call_records(self, run_id: str | None = None, limit: int = 1000) -> list[ProviderCallRecord]: ...
 
 
 class PostgresRunRepository:
@@ -295,7 +300,14 @@ class PostgresRunRepository:
                 WITH next_job AS (
                     SELECT job_id
                     FROM run_jobs
-                    WHERE status = 'pending' AND available_at <= %s
+                    WHERE status = 'pending'
+                      AND available_at <= %s
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM run_jobs running
+                          WHERE running.run_id = run_jobs.run_id
+                            AND running.status = 'running'
+                      )
                     ORDER BY created_at ASC
                     FOR UPDATE SKIP LOCKED
                     LIMIT 1
@@ -1192,6 +1204,91 @@ class PostgresRunRepository:
             for row in rows
         ]
 
+    def save_provider_call_record(self, record: ProviderCallRecord) -> ProviderCallRecord:
+        with get_connection(self.settings) as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO provider_call_records (
+                    call_id, run_id, model, stage, operation, cache_status, duration_ms,
+                    prompt_tokens, completion_tokens, total_tokens, estimated_cost_usd,
+                    status, error, created_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (call_id) DO UPDATE SET
+                    run_id = EXCLUDED.run_id,
+                    stage = EXCLUDED.stage,
+                    operation = EXCLUDED.operation
+                """,
+                (
+                    record.call_id,
+                    record.run_id,
+                    record.model,
+                    record.stage,
+                    record.operation,
+                    record.cache_status,
+                    record.duration_ms,
+                    record.prompt_tokens,
+                    record.completion_tokens,
+                    record.total_tokens,
+                    record.estimated_cost_usd,
+                    record.status,
+                    record.error,
+                    record.created_at,
+                ),
+            )
+            conn.commit()
+        return ProviderCallRecord.model_validate(record.model_dump(mode="json"))
+
+    def list_provider_call_records(self, run_id: str | None = None, limit: int = 1000) -> list[ProviderCallRecord]:
+        with get_connection(self.settings) as conn, conn.cursor(row_factory=dict_row) as cur:
+            if run_id:
+                cur.execute(
+                    """
+                    SELECT call_id, run_id, model, stage, operation, cache_status, duration_ms,
+                           prompt_tokens, completion_tokens, total_tokens, estimated_cost_usd,
+                           status, error, created_at
+                    FROM provider_call_records
+                    WHERE run_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    (run_id, limit),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT call_id, run_id, model, stage, operation, cache_status, duration_ms,
+                           prompt_tokens, completion_tokens, total_tokens, estimated_cost_usd,
+                           status, error, created_at
+                    FROM provider_call_records
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    (limit,),
+                )
+            rows = cur.fetchall()
+        return [
+            ProviderCallRecord.model_validate(
+                {
+                    "call_id": str(row["call_id"]),
+                    "run_id": str(row["run_id"]) if row["run_id"] else None,
+                    "model": row["model"],
+                    "stage": row["stage"],
+                    "operation": row["operation"],
+                    "cache_status": row["cache_status"],
+                    "duration_ms": row["duration_ms"],
+                    "prompt_tokens": row["prompt_tokens"],
+                    "completion_tokens": row["completion_tokens"],
+                    "total_tokens": row["total_tokens"],
+                    "estimated_cost_usd": row["estimated_cost_usd"],
+                    "status": row["status"],
+                    "error": row["error"],
+                    "created_at": row["created_at"],
+                }
+            )
+            for row in rows
+        ]
+
     @staticmethod
     def _build_job(row: dict) -> RunJob:
         return RunJob.model_validate(
@@ -1229,6 +1326,8 @@ class InMemoryRunRepository:
     weekly_ops_reports: list[WeeklyOpsReportRecord] = field(default_factory=list)
     prompt_eval_suites: list[PromptEvalSuiteRecord] = field(default_factory=list)
     interview_demo_bundles: list[InterviewDemoBundle] = field(default_factory=list)
+    provider_call_records: list[ProviderCallRecord] = field(default_factory=list)
+    _job_lock: Lock = field(default_factory=Lock, repr=False)
 
     def create_run(self, state: RunState) -> RunState:
         self.runs[state.run_id] = RunState.model_validate(state.model_dump(mode="json"))
@@ -1282,20 +1381,22 @@ class InMemoryRunRepository:
 
     def claim_next_job(self, now: datetime | None = None) -> RunJob | None:
         claimed_at = now or utcnow()
-        pending_jobs = [
-            job
-            for job in self.jobs.values()
-            if job.status == "pending" and job.available_at <= claimed_at
-        ]
-        if not pending_jobs:
-            return None
-        pending_jobs.sort(key=lambda job: job.created_at)
-        job = pending_jobs[0]
-        job.status = "running"
-        job.attempt_count += 1
-        job.claimed_at = claimed_at
-        job.touch()
-        return RunJob.model_validate(job.model_dump(mode="json"))
+        with self._job_lock:
+            running_run_ids = {job.run_id for job in self.jobs.values() if job.status == "running"}
+            pending_jobs = [
+                job
+                for job in self.jobs.values()
+                if job.status == "pending" and job.available_at <= claimed_at and job.run_id not in running_run_ids
+            ]
+            if not pending_jobs:
+                return None
+            pending_jobs.sort(key=lambda job: job.created_at)
+            job = pending_jobs[0]
+            job.status = "running"
+            job.attempt_count += 1
+            job.claimed_at = claimed_at
+            job.touch()
+            return RunJob.model_validate(job.model_dump(mode="json"))
 
     def complete_job(self, job_id: str) -> RunJob | None:
         job = self.jobs.get(job_id)
@@ -1516,6 +1617,24 @@ class InMemoryRunRepository:
             InterviewDemoBundle.model_validate(record.model_dump(mode="json"))
             for record in self.interview_demo_bundles
             if record.generated_by == actor_id
+        ]
+        rows.sort(key=lambda item: item.created_at, reverse=True)
+        return rows[:limit]
+
+    def save_provider_call_record(self, record: ProviderCallRecord) -> ProviderCallRecord:
+        stored = ProviderCallRecord.model_validate(record.model_dump(mode="json"))
+        for idx, existing in enumerate(self.provider_call_records):
+            if existing.call_id == stored.call_id:
+                self.provider_call_records[idx] = stored
+                return ProviderCallRecord.model_validate(stored.model_dump(mode="json"))
+        self.provider_call_records.append(stored)
+        return ProviderCallRecord.model_validate(stored.model_dump(mode="json"))
+
+    def list_provider_call_records(self, run_id: str | None = None, limit: int = 1000) -> list[ProviderCallRecord]:
+        rows = [
+            ProviderCallRecord.model_validate(record.model_dump(mode="json"))
+            for record in self.provider_call_records
+            if run_id is None or record.run_id == run_id
         ]
         rows.sort(key=lambda item: item.created_at, reverse=True)
         return rows[:limit]

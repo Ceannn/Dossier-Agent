@@ -15,7 +15,9 @@ from dossier_agent.config import get_settings
 from dossier_agent.models import ReviewAction, SourceInput
 from dossier_agent.repository import InMemoryRunRepository
 from dossier_agent.services.diagnostics import summarize_trace
+from dossier_agent.services.data_sources import default_data_source_registry
 from dossier_agent.services.llm import OpenAIClient
+from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
 from dossier_agent.workflow import WorkflowService
 
 
@@ -62,6 +64,8 @@ def _build_provider() -> OpenAIClient:
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
         response_cache_max_items=settings.openai_response_cache_max_items,
+        cache_store=build_provider_cache_store(settings),
+        pricing=load_pricing_config(settings.openai_provider_pricing_json),
     )
 
 
@@ -182,7 +186,7 @@ def _sources_for_task(task: SecRealWorldTask) -> list[SourceInput]:
     ciks = task.ciks or ([task.cik] if task.cik else [])
     if not ciks:
         raise RuntimeError(f"Task {task.task_id} does not define cik/ciks.")
-    return [_build_company_source(cik) for cik in ciks]
+    return default_data_source_registry().preview({"adapter": "sec_companyfacts", "ciks": ciks})
 
 
 def _resolve_actions(state) -> list[ReviewAction]:

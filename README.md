@@ -4,6 +4,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 
 当前切片覆盖：
 
+- `POST /api/flagship/risk-dossier` 输入 ticker/公司名/CIK，自动拉 SEC facts、10-K risk、Google News RSS，生成带引用、冲突、低置信点、provider usage 的风险 dossier
 - `POST /api/runs` 以 owner/reviewer 模式创建 run 并入队
 - `GET /api/review-queue` 查看队列分桶
 - `GET /api/review-queue/analytics` 查看队列吞吐、SLA 与 reviewer load
@@ -43,6 +44,13 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/runs/{id}/timeline` 查看 run audit timeline
 - `GET /api/runs/{id}/lifecycle-summary` 查看单 run 生命周期摘要
 - `GET /api/runs/{id}/diagnostics/summary` 查看单 run 的 provider health 摘要
+- `GET /api/runs/{id}/flight-recorder` 查看 Agent Flight Recorder：每步 input/output hash、fallback、provider call、citation 和 replay fingerprint
+- `GET /api/runs/{id}/confidence-budget` 查看 Confidence Budget：source/citation/conflict/support/execution/policy 分项得分与 publish gate
+- `POST /api/failure-injection/demo` 运行 Failure Injection Harness，模拟 provider failure、phantom citation、compound degradation
+- `GET /api/runs/{id}/provider-usage` 查看单 run provider call、cache hit、token 和 estimated cost 汇总
+- `GET /api/portfolio/provider-usage` 查看 portfolio provider usage 聚合
+- `GET /api/provider-cache/stats` 查看 provider cache backend 与命中统计
+- `POST /api/data-sources/preview` 预览行业数据源 adapter 输出，不创建 run
 - `GET /api/runs/{id}/diagnostics` 查看 LLM trace / fallback diagnostics
 - `GET /api/runs/{id}/retrieval-report` 查看 hybrid retrieval / RAG 召回报告
 - `GET /api/runs/{id}/graph-trace` 查看 agent graph-shaped execution trace
@@ -63,6 +71,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/evals/prompt-suite/history` 查看 prompt eval 历史
 - `POST /api/interview/demo-bundle/export` 导出面试 demo bundle
 - `GET /api/interview/demo-bundle/history` 查看 demo bundle 历史
+- `POST /api/interview/packet` 导出面试 packet：elevator pitch、talk track、架构亮点、demo commands、acceptance checks 和已知限制
 - `GET /api/runs/{id}/sections` 查看 section-level drafts
 - `POST /api/runs/{id}/sections/{section_id}/regenerate` 重生成单个 section
 - `GET /api/runs/{id}/compare/latest` 对比当前 artifact 与上一个 artifact 版本

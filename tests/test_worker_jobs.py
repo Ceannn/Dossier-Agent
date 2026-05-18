@@ -114,3 +114,18 @@ def test_worker_marks_run_failed_when_citation_issues_remain(monkeypatch: pytest
     assert failed_state.citation_issues
     assert failed_state.final_memo is None
     assert "Citation integrity checks failed" in failed_state.error
+
+
+def test_repository_does_not_claim_two_active_jobs_for_same_run() -> None:
+    question, sources = load_demo_sources()
+    repo = InMemoryRunRepository()
+    workflow = WorkflowService(repo=repo, llm=FakeLLMClient())
+    state = workflow.initialize_run(question, sources)
+    repo.enqueue_job(RunJob(run_id=state.run_id, job_type="create_run"))
+    repo.enqueue_job(RunJob(run_id=state.run_id, job_type="resume_run"))
+
+    first = repo.claim_next_job()
+    second = repo.claim_next_job()
+
+    assert first is not None
+    assert second is None

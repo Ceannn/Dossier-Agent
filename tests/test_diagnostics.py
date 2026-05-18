@@ -19,7 +19,7 @@ class FallbackPlanLLM(FakeLLMClient):
 
 def build_client(llm=None) -> ApiHarness:
     workflow = WorkflowService(repo=InMemoryRunRepository(), llm=llm or FakeLLMClient())
-    app = create_app(settings=Settings(openai_api_key="test-key"), workflow=workflow)
+    app = create_app(settings=Settings(openai_api_key="test-key", openai_response_cache_backend="off"), workflow=workflow)
     return ApiHarness(app)
 
 

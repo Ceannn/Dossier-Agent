@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from dossier_agent.models import ReviewAction, RunJob
 from dossier_agent.repository import RunRepository
@@ -8,9 +9,17 @@ from dossier_agent.workflow import WorkflowService
 
 
 class RunWorker:
-    def __init__(self, repo: RunRepository, workflow: WorkflowService) -> None:
+    def __init__(
+        self,
+        repo: RunRepository,
+        workflow: WorkflowService,
+        concurrency: int = 1,
+        max_active_jobs: int | None = None,
+    ) -> None:
         self.repo = repo
         self.workflow = workflow
+        self.concurrency = max(1, concurrency)
+        self.max_active_jobs = max_active_jobs if max_active_jobs is not None else self.concurrency
 
     def run_next_job(self) -> RunJob | None:
         job = self.repo.claim_next_job()
@@ -41,10 +50,27 @@ class RunWorker:
     def run_until_idle(self, max_jobs: int | None = None) -> int:
         processed = 0
         while max_jobs is None or processed < max_jobs:
-            job = self.run_next_job()
-            if job is None:
+            batch_size = self.concurrency
+            if self.max_active_jobs is not None:
+                batch_size = min(batch_size, max(1, self.max_active_jobs))
+            if max_jobs is not None:
+                batch_size = min(batch_size, max_jobs - processed)
+            if batch_size <= 1:
+                job = self.run_next_job()
+                if job is None:
+                    break
+                processed += 1
+                continue
+
+            with ThreadPoolExecutor(max_workers=batch_size) as executor:
+                futures = [executor.submit(self.run_next_job) for _ in range(batch_size)]
+                batch_processed = 0
+                for future in as_completed(futures):
+                    if future.result() is not None:
+                        batch_processed += 1
+            if batch_processed == 0:
                 break
-            processed += 1
+            processed += batch_processed
         return processed
 
     def poll_forever(self, poll_interval_seconds: float = 1.0) -> None:

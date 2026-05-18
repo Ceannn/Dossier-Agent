@@ -137,6 +137,42 @@ def verify_citations(memo: str, approved_items: list[EvidenceItem], all_items: l
     return issues
 
 
+def _repair_citation_contract(
+    memo: str,
+    approved_items: list[EvidenceItem],
+    all_items: list[EvidenceItem],
+) -> str:
+    approved_ids = {item.id for item in approved_items}
+    all_ids = {item.id for item in all_items}
+    approved_by_id = {item.id: item for item in approved_items}
+    repaired: list[str] = []
+    for paragraph in split_paragraphs(memo):
+        if is_non_factual_paragraph(paragraph):
+            repaired.append(paragraph)
+            continue
+        citation_ids = extract_citation_ids(paragraph)
+        if citation_ids:
+            valid_ids = [citation_id for citation_id in citation_ids if citation_id in all_ids and citation_id in approved_ids]
+            if not valid_ids:
+                continue
+            repaired.append(paragraph)
+            continue
+        paragraph_lc = paragraph.lower()
+        matched_id = next(
+            (
+                item.id
+                for item in approved_items
+                if item.claim.lower() in paragraph_lc or paragraph_lc in item.claim.lower() or paragraph_lc in item.verbatim.lower()
+            ),
+            None,
+        )
+        if matched_id and matched_id in approved_by_id:
+            repaired.append(f"{paragraph} [{matched_id}]")
+        else:
+            repaired.append(paragraph)
+    return "\n\n".join(repaired).strip() + "\n"
+
+
 def build_generation_summary(state: RunState) -> str:
     conflict_count = len([conflict for conflict in state.conflicts if conflict.resolution != "unresolved"])
     return (
@@ -524,4 +560,25 @@ def finalize_memo_markdown(
     if issues:
         memo = assemble_memo_from_sections(state)
         issues = verify_citations(memo, approved_items, state.evidence_items)
+    if issues:
+        original_issue_count = len(issues)
+        repaired = _repair_citation_contract(memo, approved_items, state.evidence_items)
+        repaired_issues = verify_citations(repaired, approved_items, state.evidence_items)
+        if len(repaired_issues) < len(issues):
+            memo = repaired
+            issues = repaired_issues
+            if trace is not None:
+                trace(
+                    {
+                        "stage": "export",
+                        "operation": "repair_memo",
+                        "status": "fallback",
+                        "detail": "Local citation repair improved the final memo citation contract.",
+                        "fallback_used": True,
+                        "metadata": {
+                            "original_issue_count": original_issue_count,
+                            "repaired_issue_count": len(repaired_issues),
+                        },
+                    }
+                )
     return memo, issues

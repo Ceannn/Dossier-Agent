@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from dossier_agent.config import Settings, get_settings
 from dossier_agent.models import (
@@ -14,13 +14,19 @@ from dossier_agent.models import (
     BenchmarkNarrativeSummary,
     BenchmarkSnapshotRecord,
     ClaimSupportMatrix,
+    ConfidenceBudgetReport,
+    ConflictCard,
+    EvidenceItem,
     EvidenceGapReport,
     EvidenceGraph,
     EvalRecord,
+    FailureInjectionReport,
+    FlightRecorderReport,
     ExemplarRun,
     GenerationProgress,
     GraphTraceNode,
     InterviewDemoBundle,
+    InterviewPacket,
     LLMTraceEvent,
     MemorySuggestion,
     MetricDelta,
@@ -33,6 +39,8 @@ from dossier_agent.models import (
     PortfolioHealthSummary,
     PolicyCheckReport,
     PromptEvalSuiteRecord,
+    ProviderCacheStats,
+    ProviderUsageSummary,
     ProviderBenchmarkDiffRow,
     ProviderBenchmarkRow,
     QueueAnalytics,
@@ -70,16 +78,29 @@ from dossier_agent.services.eval import (
     eval_temporal_consistency,
 )
 from dossier_agent.services.evidence_graph import build_evidence_graph
+from dossier_agent.services.confidence import build_confidence_budget_report
 from dossier_agent.services.fake_llm import FakeLLMClient
+from dossier_agent.services.failure_injection import run_failure_injection_demo
+from dossier_agent.services.flight_recorder import build_flight_recorder_report
 from dossier_agent.services.gaps import build_evidence_gap_report
 from dossier_agent.services.gold import GoldRegressionResult, run_gold_regression
 from dossier_agent.services.graph_trace import build_graph_trace
 from dossier_agent.services.guardrails import build_policy_check_report
-from dossier_agent.services.interview import build_interview_demo_bundle
+from dossier_agent.services.interview import build_interview_demo_bundle, build_interview_packet
 from dossier_agent.services.memory import build_memory_suggestions
 from dossier_agent.services.notifications import build_notification_from_escalation, dedupe_notifications
 from dossier_agent.services.llm import OpenAIClient
 from dossier_agent.services.diagnostics import summarize_trace
+from dossier_agent.services.data_sources import default_data_source_registry
+from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
+from dossier_agent.services.provider_usage import summarize_provider_usage
+from dossier_agent.services.risk_dossier import (
+    SourceBuildError,
+    auto_keep_both_conflict_actions,
+    build_company_risk_question,
+    build_company_risk_sources,
+    resolve_sec_company_identity,
+)
 from dossier_agent.services.ops_automation import run_ops_cycle
 from dossier_agent.services.ops import age_hours, build_portfolio_dashboard, build_portfolio_health, build_provider_benchmark, build_queue_analytics, build_queue_escalations, is_overdue, summarize_run_lifecycle
 from dossier_agent.services.policy import apply_policy_overrides, get_sla_policy
@@ -104,6 +125,74 @@ class CreateRunRequest(BaseModel):
     priority: TaskPriority = "normal"
     due_at: str | None = None
     sources: list[SourceInput]
+
+
+class DataSourcePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    adapter: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class FlagshipRiskDossierRequest(BaseModel):
+    ticker: str | None = None
+    company: str | None = None
+    cik: str | None = None
+    reviewer_id: str = "flagship-reviewer"
+    priority: TaskPriority = "high"
+    news_limit: int = Field(default=8, ge=1, le=20)
+    risk_limit: int = Field(default=8, ge=1, le=20)
+
+
+class FlagshipCompanyIdentityResponse(BaseModel):
+    company_name: str
+    ticker: str | None = None
+    cik: str | None = None
+    match_source: str
+
+
+class FlagshipSourceSummaryResponse(BaseModel):
+    label: str | None = None
+    type: str
+    adapter: str | None = None
+    official_source: bool = False
+    content_chars: int
+
+
+class FlagshipSourceErrorResponse(BaseModel):
+    adapter: str
+    detail: str
+    required: bool = False
+
+
+class FlagshipLowConfidencePointResponse(BaseModel):
+    point_type: str
+    severity: str
+    title: str
+    detail: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    score: float | None = None
+
+
+class FlagshipRiskDossierResponse(BaseModel):
+    run_id: str
+    status: str
+    question: str
+    company: FlagshipCompanyIdentityResponse
+    source_count: int
+    sources: list[FlagshipSourceSummaryResponse]
+    source_errors: list[FlagshipSourceErrorResponse] = Field(default_factory=list)
+    markdown: str
+    citations: list[EvidenceItem]
+    conflicts: list[ConflictCard]
+    low_confidence_points: list[FlagshipLowConfidencePointResponse]
+    evidence_gaps: EvidenceGapReport
+    policy_checks: PolicyCheckReport
+    support_matrix: ClaimSupportMatrix
+    provider_usage: ProviderUsageSummary
+    provider_cache: ProviderCacheStats
+    diagnostics_summary: dict[str, Any]
+    confidence_budget: ConfidenceBudgetReport
 
 
 class CreateRunResponse(BaseModel):
@@ -339,6 +428,9 @@ class PortfolioHealthSummaryResponse(BaseModel):
     fallback_heavy_runs: int
     unstable_run_count: int
     avg_provider_call_ms: float
+    provider_cache_hit_rate: float = 0.0
+    total_provider_tokens: int = 0
+    estimated_provider_cost_usd: float | None = None
     avg_owner_wait_hours: float
     avg_reviewer_wait_hours: float
     review_rework_rate: float
@@ -605,6 +697,13 @@ class RunDiagnosticsSummaryResponse(BaseModel):
     error_rate: float
     avg_duration_ms: float
     total_duration_ms: float
+    provider_cache_hits: int = 0
+    provider_cache_misses: int = 0
+    provider_cache_hit_rate: float = 0.0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float | None = None
     slowest_call: dict[str, Any] | None = None
     stage_counts: dict[str, int]
     operation_counts: dict[str, int]
@@ -758,6 +857,9 @@ def _portfolio_health_response(health: PortfolioHealthSummary) -> PortfolioHealt
         fallback_heavy_runs=health.fallback_heavy_runs,
         unstable_run_count=health.unstable_run_count,
         avg_provider_call_ms=health.avg_provider_call_ms,
+        provider_cache_hit_rate=health.provider_cache_hit_rate,
+        total_provider_tokens=health.total_provider_tokens,
+        estimated_provider_cost_usd=health.estimated_provider_cost_usd,
         avg_owner_wait_hours=health.avg_owner_wait_hours,
         avg_reviewer_wait_hours=health.avg_reviewer_wait_hours,
         review_rework_rate=health.review_rework_rate,
@@ -1013,6 +1115,77 @@ def _ops_cycle_record_response(record: OpsCycleRecord) -> OpsCycleRecordResponse
     )
 
 
+def _flagship_source_response(source: SourceInput) -> FlagshipSourceSummaryResponse:
+    return FlagshipSourceSummaryResponse(
+        label=source.label,
+        type=source.type,
+        adapter=source.metadata.get("adapter"),
+        official_source=bool(source.metadata.get("official_source")),
+        content_chars=len(source.content),
+    )
+
+
+def _flagship_source_error_response(error: SourceBuildError) -> FlagshipSourceErrorResponse:
+    return FlagshipSourceErrorResponse(
+        adapter=error.adapter,
+        detail=error.detail,
+        required=error.required,
+    )
+
+
+def _flagship_low_confidence_points(
+    gaps: EvidenceGapReport,
+    support: ClaimSupportMatrix,
+    policy: PolicyCheckReport,
+) -> list[FlagshipLowConfidencePointResponse]:
+    points: list[FlagshipLowConfidencePointResponse] = []
+    for gap in gaps.gaps:
+        if gap.severity in {"critical", "warning"}:
+            points.append(
+                FlagshipLowConfidencePointResponse(
+                    point_type="evidence_gap",
+                    severity=gap.severity,
+                    title=gap.title,
+                    detail=gap.detail,
+                    evidence_ids=gap.related_evidence_ids,
+                )
+            )
+    for row in support.rows:
+        if row.support_label in {"weak", "unsupported"}:
+            points.append(
+                FlagshipLowConfidencePointResponse(
+                    point_type="claim_support",
+                    severity="critical" if row.support_label == "unsupported" else "warning",
+                    title=f"{row.support_label.title()} support claim",
+                    detail=row.claim,
+                    evidence_ids=row.evidence_ids,
+                    score=row.support_score,
+                )
+            )
+    for check in policy.checks:
+        if check.status in {"fail", "warn"}:
+            points.append(
+                FlagshipLowConfidencePointResponse(
+                    point_type="policy_check",
+                    severity=check.severity,
+                    title=check.title,
+                    detail=check.detail,
+                    evidence_ids=check.evidence_ids,
+                )
+            )
+
+    deduped: list[FlagshipLowConfidencePointResponse] = []
+    seen: set[tuple[str, str, str]] = set()
+    for point in points:
+        key = (point.point_type, point.title, point.detail)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(point)
+    severity_rank = {"critical": 0, "warning": 1, "info": 2}
+    return sorted(deduped, key=lambda point: (severity_rank.get(point.severity, 9), point.point_type, point.title))
+
+
 def _build_status_response(workflow: WorkflowService, run_id: str) -> RunStatusResponse:
     state = workflow.get_run(run_id)
     active_job = workflow.repo.get_active_job(run_id)
@@ -1062,6 +1235,18 @@ def _sort_queue_items(items: list[RunStatusResponse]) -> list[RunStatusResponse]
     )
 
 
+def _pick_interview_state(states: list) -> Any:
+    if not states:
+        raise HTTPException(status_code=400, detail="At least one run is required to build an interview packet.")
+    completed = [state for state in states if state.status == "completed" and state.final_memo is not None]
+    if completed:
+        return sorted(completed, key=lambda state: (len(state.conflicts), len(state.evidence_items)), reverse=True)[0]
+    active = [state for state in states if state.evidence_items]
+    if active:
+        return sorted(active, key=lambda state: (len(state.conflicts), len(state.evidence_items)), reverse=True)[0]
+    return states[0]
+
+
 def create_app(
     settings: Settings | None = None,
     workflow: WorkflowService | None = None,
@@ -1087,6 +1272,8 @@ def create_app(
                 reasoning_effort=resolved_settings.openai_reasoning_effort,
                 audit_reasoning_effort=resolved_settings.openai_audit_reasoning_effort,
                 response_cache_max_items=resolved_settings.openai_response_cache_max_items,
+                cache_store=build_provider_cache_store(resolved_settings),
+                pricing=load_pricing_config(resolved_settings.openai_provider_pricing_json),
             )
         workflow = WorkflowService(
             repo=repo,
@@ -1096,7 +1283,12 @@ def create_app(
         )
 
     app.state.workflow = workflow
-    app.state.worker = RunWorker(repo=workflow.repo, workflow=workflow)
+    app.state.worker = RunWorker(
+        repo=workflow.repo,
+        workflow=workflow,
+        concurrency=resolved_settings.worker_concurrency,
+        max_active_jobs=resolved_settings.max_active_jobs,
+    )
     app.state.settings = resolved_settings
 
     @app.get("/healthz")
@@ -1153,6 +1345,25 @@ def create_app(
             raise HTTPException(status_code=400, detail="Actor is required.")
         return app.state.workflow.repo.list_interview_demo_bundles(resolved_actor, limit=limit)
 
+    @app.post("/api/interview/packet", response_model=InterviewPacket)
+    async def export_interview_packet(
+        run_id: str | None = None,
+        x_dossier_actor: str | None = Header(default=None, alias="X-Dossier-Actor"),
+    ) -> InterviewPacket:
+        actor_id = (x_dossier_actor or "system").strip() or "system"
+        if run_id:
+            state = app.state.workflow.get_run(run_id)
+        else:
+            states = app.state.workflow.repo.list_runs(limit=500)
+            state = _pick_interview_state(states)
+        failure_report = run_failure_injection_demo()
+        return build_interview_packet(
+            actor_id=actor_id,
+            flight_recorder=build_flight_recorder_report(state),
+            confidence_budget=build_confidence_budget_report(state),
+            failure_injection=failure_report.model_dump(mode="json"),
+        )
+
     @app.post("/api/runs", response_model=CreateRunResponse)
     async def create_run_endpoint(
         req: CreateRunRequest,
@@ -1179,6 +1390,128 @@ def create_app(
             run_id=state.run_id,
             status=state.status,
             current_step=state.current_step,
+        )
+
+    @app.post("/api/data-sources/preview", response_model=list[SourceInput])
+    async def preview_data_source(req: DataSourcePreviewRequest) -> list[SourceInput]:
+        config = dict(req.model_extra or {})
+        config.update(req.config)
+        adapter = req.adapter or config.get("adapter") or config.get("adapter_id")
+        if not adapter:
+            raise HTTPException(status_code=400, detail="Adapter id is required.")
+        config["adapter"] = adapter
+        try:
+            return default_data_source_registry().preview(config)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/flagship/risk-dossier", response_model=FlagshipRiskDossierResponse)
+    async def create_flagship_risk_dossier(
+        req: FlagshipRiskDossierRequest,
+        x_dossier_actor: str | None = Header(default=None, alias="X-Dossier-Actor"),
+    ) -> FlagshipRiskDossierResponse:
+        actor_id = _require_actor(x_dossier_actor)
+        try:
+            company = resolve_sec_company_identity(ticker=req.ticker, company=req.company, cik=req.cik)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Company lookup failed: {exc}") from exc
+
+        sources, source_errors = build_company_risk_sources(
+            company,
+            news_limit=req.news_limit,
+            risk_limit=req.risk_limit,
+        )
+        if not sources:
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "message": "No usable sources were retrieved for the risk dossier.",
+                    "source_errors": [_flagship_source_error_response(error).model_dump() for error in source_errors],
+                },
+            )
+
+        question = build_company_risk_question(company)
+        try:
+            state = app.state.workflow.initialize_run(question, sources)
+            state.owner_id = actor_id
+            state.reviewer_id = req.reviewer_id.strip() or "flagship-reviewer"
+            state.priority = req.priority
+            state.review_stage = "created"
+            app.state.workflow.repo.update_run(state)
+            app.state.workflow.log_event(
+                state.run_id,
+                actor_id,
+                "run_created",
+                {
+                    "workflow": "flagship_risk_dossier",
+                    "company": company.company_name,
+                    "ticker": company.ticker or "",
+                    "cik": company.cik or "",
+                    "source_count": len(sources),
+                },
+            )
+            app.state.workflow.log_event(state.run_id, actor_id, "owner_assigned", {"owner_id": actor_id})
+            app.state.workflow.log_event(state.run_id, actor_id, "reviewer_assigned", {"reviewer_id": state.reviewer_id})
+
+            state = app.state.workflow.process_run(state.run_id)
+            actions = auto_keep_both_conflict_actions([conflict.id for conflict in state.conflicts])
+            if actions:
+                app.state.workflow.log_event(
+                    state.run_id,
+                    actor_id,
+                    "owner_review_submitted",
+                    {
+                        "workflow": "flagship_risk_dossier",
+                        "action_count": len(actions),
+                        "auto_resolution": "keep_both",
+                    },
+                )
+            app.state.workflow.log_event(
+                state.run_id,
+                state.reviewer_id or actor_id,
+                "reviewer_approved",
+                {"workflow": "flagship_risk_dossier", "auto_approved": True},
+            )
+            state = app.state.workflow.resume_run(state.run_id, actions=actions, approved=True)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Risk dossier generation failed: {exc}") from exc
+
+        if state.final_memo is None:
+            raise HTTPException(status_code=500, detail="Risk dossier generation completed without a final memo.")
+
+        gaps = build_evidence_gap_report(state)
+        policy = build_policy_check_report(state)
+        support = build_claim_support_matrix(state.run_id, state.memo_draft, state.final_memo.evidence_appendix)
+        confidence = build_confidence_budget_report(state)
+        records = app.state.workflow.repo.list_provider_call_records(run_id=state.run_id, limit=5000)
+        llm = app.state.workflow.llm
+        cache_stats = llm.cache_stats() if hasattr(llm, "cache_stats") else ProviderCacheStats(backend="off")
+        return FlagshipRiskDossierResponse(
+            run_id=state.run_id,
+            status=state.status,
+            question=state.question,
+            company=FlagshipCompanyIdentityResponse(
+                company_name=company.company_name,
+                ticker=company.ticker,
+                cik=company.cik,
+                match_source=company.match_source,
+            ),
+            source_count=len(sources),
+            sources=[_flagship_source_response(source) for source in sources],
+            source_errors=[_flagship_source_error_response(error) for error in source_errors],
+            markdown=state.final_memo.markdown,
+            citations=state.final_memo.evidence_appendix,
+            conflicts=build_review_payload(state).conflict_cards,
+            low_confidence_points=_flagship_low_confidence_points(gaps, support, policy),
+            evidence_gaps=gaps,
+            policy_checks=policy,
+            support_matrix=support,
+            provider_usage=summarize_provider_usage(f"run:{state.run_id}", records),
+            provider_cache=cache_stats,
+            diagnostics_summary=summarize_trace(state.llm_trace),
+            confidence_budget=confidence,
         )
 
     @app.get("/api/review-queue", response_model=ReviewQueueBucketResponse)
@@ -1502,6 +1835,11 @@ def create_app(
         ]
         return [_provider_benchmark_row_response(row) for row in build_provider_benchmark(states)]
 
+    @app.get("/api/portfolio/provider-usage", response_model=ProviderUsageSummary)
+    async def get_portfolio_provider_usage() -> ProviderUsageSummary:
+        records = app.state.workflow.repo.list_provider_call_records(limit=5000)
+        return summarize_provider_usage("portfolio", records)
+
     @app.post("/api/portfolio/provider-benchmark/export", response_model=BenchmarkSnapshotRecordResponse)
     async def export_provider_benchmark(
         actor_id: str | None = None,
@@ -1768,6 +2106,33 @@ def create_app(
         summary = summarize_trace(app.state.workflow.get_diagnostics(run_id))
         return RunDiagnosticsSummaryResponse(**summary)
 
+    @app.get("/api/runs/{run_id}/flight-recorder", response_model=FlightRecorderReport)
+    async def get_run_flight_recorder(run_id: str) -> FlightRecorderReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_flight_recorder_report(state)
+
+    @app.get("/api/runs/{run_id}/confidence-budget", response_model=ConfidenceBudgetReport)
+    async def get_run_confidence_budget(run_id: str) -> ConfidenceBudgetReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_confidence_budget_report(state)
+
+    @app.post("/api/failure-injection/demo", response_model=FailureInjectionReport)
+    async def run_failure_injection_demo_endpoint(limit: int = 0) -> FailureInjectionReport:
+        return run_failure_injection_demo(limit=limit)
+
+    @app.get("/api/runs/{run_id}/provider-usage", response_model=ProviderUsageSummary)
+    async def get_run_provider_usage(run_id: str) -> ProviderUsageSummary:
+        app.state.workflow.get_run(run_id)
+        records = app.state.workflow.repo.list_provider_call_records(run_id=run_id, limit=5000)
+        return summarize_provider_usage(f"run:{run_id}", records)
+
+    @app.get("/api/provider-cache/stats", response_model=ProviderCacheStats)
+    async def get_provider_cache_stats() -> ProviderCacheStats:
+        llm = app.state.workflow.llm
+        if hasattr(llm, "cache_stats"):
+            return llm.cache_stats()
+        return ProviderCacheStats(backend="off")
+
     @app.get("/api/runs/{run_id}/retrieval-report", response_model=RetrievalReport)
     async def get_run_retrieval_report(run_id: str) -> RetrievalReport:
         state = app.state.workflow.get_run(run_id)
@@ -2020,7 +2385,7 @@ def create_app(
             raise HTTPException(status_code=400, detail="Run has no exported memo yet.")
         return build_claim_support_matrix(
             run_id,
-            state.final_memo.markdown,
+            state.memo_draft,
             state.final_memo.evidence_appendix,
         )
 
@@ -2037,7 +2402,7 @@ def create_app(
             raise HTTPException(status_code=400, detail="Run has no exported memo yet.")
         matrix = build_claim_support_matrix(
             run_id,
-            state.final_memo.markdown,
+            state.memo_draft,
             state.final_memo.evidence_appendix,
         )
         app.state.workflow.repo.save_eval_result(

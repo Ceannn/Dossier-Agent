@@ -51,10 +51,44 @@ def test_conflict_detection_does_not_flag_same_metric_across_different_years() -
     assert conflicts == []
 
 
+def test_conflict_detection_does_not_flag_quarter_against_full_year() -> None:
+    items = [
+        make_item("E1", "Company B FY2025 revenue grew 4% for the annual period ended 2025-12-31."),
+        make_item("E2", "Company B Q4 2025 revenue grew 19%, with management calling the quarter an acceleration."),
+    ]
+
+    conflicts = detect_conflicts(items, FakeLLMClient())
+
+    assert conflicts == []
+
+
 def test_conflict_detection_does_not_flag_different_metrics_with_shared_numbers() -> None:
     items = [
         make_item("E1", "Revenue grew 15% in 2024 to $460 million."),
         make_item("E2", "Two customers represented 41% of annual revenue in 2024."),
+    ]
+
+    conflicts = detect_conflicts(items, FakeLLMClient())
+
+    assert conflicts == []
+
+
+def test_conflict_detection_does_not_treat_growth_word_as_revenue_metric() -> None:
+    items = [
+        make_item("E1", "NVIDIA revenue for the annual period ended 2026-01-25 was $130.497 billion; revenue grew 114.2% versus the prior annual period."),
+        make_item("E2", "NVIDIA net income for the annual period ended 2026-01-25 was $72.880 billion; net income grew 145.3% versus the prior annual period."),
+        make_item("E3", "NVIDIA operating income for the annual period ended 2026-01-25 was $81.453 billion; operating income grew 147.2% versus the prior annual period."),
+    ]
+
+    conflicts = detect_conflicts(items, FakeLLMClient())
+
+    assert conflicts == []
+
+
+def test_conflict_detection_ignores_years_and_form_numbers_in_risk_paragraphs() -> None:
+    items = [
+        make_item("E1", "PFIZER revenue for the annual period ended 2025-12-31 was $62.579 billion, compared with $63.627 billion for 2024-12-31; revenue decreased 1.6% versus the prior annual period."),
+        make_item("E2", "Risk factor excerpt 3: 2025 Form 10-K discusses risks related to COVID-19 products and the ability to accurately predict revenue forecasts."),
     ]
 
     conflicts = detect_conflicts(items, FakeLLMClient())

@@ -329,6 +329,14 @@ def build_portfolio_health(
         for trace_summary in trace_summaries.values()
         if trace_summary["completed_calls"] > 0
     ]
+    provider_cache_hits = sum(trace_summary.get("provider_cache_hits", 0) for trace_summary in trace_summaries.values())
+    provider_cache_misses = sum(trace_summary.get("provider_cache_misses", 0) for trace_summary in trace_summaries.values())
+    total_provider_tokens = sum(trace_summary.get("total_tokens", 0) for trace_summary in trace_summaries.values())
+    estimated_costs = [
+        trace_summary.get("estimated_cost_usd")
+        for trace_summary in trace_summaries.values()
+        if trace_summary.get("estimated_cost_usd") is not None
+    ]
     returned_run_count = sum(1 for summary in summaries.values() if summary.return_count > 0)
     completed_without_evals = sum(1 for state in completed_states if not evals_by_run.get(state.run_id))
     fully_audited_runs = sum(
@@ -368,6 +376,11 @@ def build_portfolio_health(
         fallback_heavy_runs=fallback_heavy_runs,
         unstable_run_count=unstable_run_count,
         avg_provider_call_ms=_round_metric(sum(provider_durations) / len(provider_durations)) if provider_durations else 0.0,
+        provider_cache_hit_rate=_round_metric((provider_cache_hits / (provider_cache_hits + provider_cache_misses)) * 100.0)
+        if provider_cache_hits + provider_cache_misses
+        else 0.0,
+        total_provider_tokens=total_provider_tokens,
+        estimated_provider_cost_usd=round(sum(float(cost) for cost in estimated_costs), 8) if estimated_costs else None,
         avg_owner_wait_hours=_round_metric(sum(owner_waits) / len(owner_waits)) if owner_waits else 0.0,
         avg_reviewer_wait_hours=_round_metric(sum(reviewer_waits) / len(reviewer_waits)) if reviewer_waits else 0.0,
         review_rework_rate=_round_metric((returned_run_count / len(completed_states)) * 100.0) if completed_states else 0.0,

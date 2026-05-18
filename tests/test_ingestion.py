@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 from dossier_agent.models import LoadedSegment, SourceInput
 from dossier_agent.repository import InMemoryRunRepository
@@ -41,6 +42,42 @@ def test_load_sources_supports_file_url_html(tmp_path: Path) -> None:
     assert loaded[0].source.type == "url"
     assert loaded[0].source.title == "HTML Source"
     assert any("price pressure" in segment.content.lower() for segment in loaded[0].segments)
+
+
+def test_html_extraction_removes_nav_footer_noise_and_keeps_metadata(tmp_path: Path, monkeypatch) -> None:
+    html_path = tmp_path / "article.html"
+    html_path.write_text(
+        """
+        <html>
+          <head>
+            <title>Company X Operating Update</title>
+            <link rel="canonical" href="https://example.test/company-x-update">
+            <meta property="article:published_time" content="2026-01-15T10:00:00Z">
+          </head>
+          <body>
+            <nav>Subscribe Login Markets Home</nav>
+            <h1>Company X Operating Update</h1>
+            <p>Company X reported revenue grew 15% in 2025 with improving operating margin.</p>
+            <p>Management also warned that competitive pressure could affect renewal pricing.</p>
+            <footer>Privacy Terms Contact</footer>
+          </body>
+        </html>
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "dossier_agent.services.ingestion.get_settings",
+        lambda: SimpleNamespace(web_extractor="simple"),
+    )
+
+    loaded = load_sources([SourceInput(type="url", content=html_path.resolve().as_uri())])
+    text = "\n".join(segment.content for segment in loaded[0].segments)
+
+    assert "Subscribe Login" not in text
+    assert "Privacy Terms" not in text
+    assert "revenue grew 15%" in text
+    assert loaded[0].metadata["canonical_url"] == "https://example.test/company-x-update"
+    assert loaded[0].metadata["published_time"] == "2026-01-15T10:00:00Z"
 
 
 def test_workflow_accepts_mixed_text_url_and_pdf_sources(tmp_path: Path, monkeypatch) -> None:

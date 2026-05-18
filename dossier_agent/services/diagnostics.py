@@ -26,6 +26,14 @@ def summarize_trace(events: list[LLMTraceEvent]) -> dict:
     error_count = sum(1 for event in completed if event.status == "error")
     success_count = sum(1 for event in completed if event.status == "success")
     skipped_count = sum(1 for event in completed if event.status == "skipped")
+    cache_hits = sum(1 for event in completed if event.metadata.get("cache_status") == "hit")
+    cache_misses = sum(1 for event in completed if event.metadata.get("cache_status") == "miss")
+    token_usage = [event.metadata.get("token_usage") or {} for event in completed]
+    estimated_costs = [
+        event.metadata.get("estimated_cost_usd")
+        for event in completed
+        if event.metadata.get("estimated_cost_usd") is not None
+    ]
     slowest = max(
         (event for event in completed if event.duration_ms is not None),
         key=lambda event: event.duration_ms or 0.0,
@@ -57,6 +65,13 @@ def summarize_trace(events: list[LLMTraceEvent]) -> dict:
         "error_rate": _percent(error_count, len(completed)),
         "avg_duration_ms": _avg([duration for duration in durations if duration is not None]),
         "total_duration_ms": round(sum(duration for duration in durations if duration is not None), 2),
+        "provider_cache_hits": cache_hits,
+        "provider_cache_misses": cache_misses,
+        "provider_cache_hit_rate": _percent(cache_hits, cache_hits + cache_misses),
+        "prompt_tokens": sum(int(usage.get("prompt_tokens") or 0) for usage in token_usage),
+        "completion_tokens": sum(int(usage.get("completion_tokens") or 0) for usage in token_usage),
+        "total_tokens": sum(int(usage.get("total_tokens") or 0) for usage in token_usage),
+        "estimated_cost_usd": round(sum(float(cost) for cost in estimated_costs), 8) if estimated_costs else None,
         "slowest_call": {
             "stage": slowest.stage,
             "operation": slowest.operation,

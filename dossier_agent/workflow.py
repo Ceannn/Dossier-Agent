@@ -61,6 +61,26 @@ class WorkflowService:
         metadata: dict | None = None,
         persist: bool = False,
     ) -> None:
+        trace_metadata = dict(metadata or {})
+        if status not in {"started", "skipped"} and hasattr(self.llm, "pop_provider_call_record"):
+            provider_record = self.llm.pop_provider_call_record()
+            if provider_record is not None:
+                provider_record.run_id = state.run_id
+                provider_record.stage = stage
+                provider_record.operation = operation
+                self.repo.save_provider_call_record(provider_record)
+                trace_metadata.update(
+                    {
+                        "provider_call_id": provider_record.call_id,
+                        "cache_status": provider_record.cache_status,
+                        "token_usage": {
+                            "prompt_tokens": provider_record.prompt_tokens,
+                            "completion_tokens": provider_record.completion_tokens,
+                            "total_tokens": provider_record.total_tokens,
+                        },
+                        "estimated_cost_usd": provider_record.estimated_cost_usd,
+                    }
+                )
         state.llm_trace.append(
             LLMTraceEvent(
                 stage=stage,
@@ -69,7 +89,7 @@ class WorkflowService:
                 duration_ms=duration_ms,
                 detail=detail,
                 fallback_used=fallback_used,
-                metadata=metadata or {},
+                metadata=trace_metadata,
             )
         )
         if persist:

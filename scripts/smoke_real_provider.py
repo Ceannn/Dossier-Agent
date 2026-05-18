@@ -9,6 +9,7 @@ from dossier_agent.models import ReviewAction, SourceInput
 from dossier_agent.repository import InMemoryRunRepository
 from dossier_agent.services.diagnostics import summarize_trace
 from dossier_agent.services.llm import OpenAIClient
+from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
 from dossier_agent.workflow import WorkflowService
 
 
@@ -28,6 +29,8 @@ def main() -> None:
         reasoning_effort=settings.openai_reasoning_effort,
         audit_reasoning_effort=settings.openai_audit_reasoning_effort,
         response_cache_max_items=settings.openai_response_cache_max_items,
+        cache_store=build_provider_cache_store(settings),
+        pricing=load_pricing_config(settings.openai_provider_pricing_json),
     )
 
     print("== Provider Config ==")

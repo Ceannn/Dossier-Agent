@@ -5,7 +5,7 @@ import time
 
 from dossier_agent.api import create_app
 from dossier_agent.config import Settings
-from dossier_agent.models import utcnow
+from dossier_agent.models import ProviderCallRecord, utcnow
 from dossier_agent.repository import InMemoryRunRepository
 from dossier_agent.workflow import WorkflowService
 
@@ -15,8 +15,35 @@ from tests.fakes import FakeLLMClient
 
 def build_client() -> ApiHarness:
     workflow = WorkflowService(repo=InMemoryRunRepository(), llm=FakeLLMClient())
-    app = create_app(settings=Settings(openai_api_key="test-key"), workflow=workflow)
+    app = create_app(settings=Settings(openai_api_key="test-key", openai_response_cache_backend="off"), workflow=workflow)
     return ApiHarness(app)
+
+
+def test_provider_usage_and_cache_stats_endpoints() -> None:
+    client = build_client()
+    repo = client.app.state.workflow.repo
+    repo.save_provider_call_record(
+        ProviderCallRecord(
+            run_id=None,
+            model="gpt-test",
+            stage="planning",
+            operation="plan",
+            cache_status="miss",
+            prompt_tokens=10,
+            completion_tokens=5,
+            total_tokens=15,
+            estimated_cost_usd=0.001,
+        )
+    )
+
+    usage = client.get("/api/portfolio/provider-usage")
+    cache_stats = client.get("/api/provider-cache/stats")
+
+    assert usage.status_code == 200
+    assert usage.json()["call_count"] == 1
+    assert usage.json()["total_tokens"] == 15
+    assert cache_stats.status_code == 200
+    assert cache_stats.json()["backend"] == "off"
 
 
 def drain_jobs(client: ApiHarness, max_jobs: int | None = None) -> int:

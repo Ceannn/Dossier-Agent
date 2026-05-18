@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import re
+import hashlib
 import time
 from collections import OrderedDict
 from threading import Lock
 from typing import Any, Protocol
 
-from dossier_agent.models import AlignmentCheck, EvidenceItem, SubQuestion
+from dossier_agent.models import AlignmentCheck, EvidenceItem, ProviderCallRecord, SubQuestion
+from dossier_agent.services.provider_cache import ProviderCacheStore, estimate_cost_usd
 
 
 class LLMClient(Protocol):
@@ -65,6 +67,8 @@ class OpenAIClient:
         reasoning_effort: str | None = None,
         audit_reasoning_effort: str | None = None,
         response_cache_max_items: int = 512,
+        cache_store: ProviderCacheStore | None = None,
+        pricing: dict[str, dict[str, float]] | None = None,
     ) -> None:
         if not api_key:
             raise ValueError("OPENAI_API_KEY is required for OpenAIClient.")
@@ -83,11 +87,15 @@ class OpenAIClient:
         self.response_cache_max_items = max(response_cache_max_items, 0)
         self._response_cache: OrderedDict[str, str] = OrderedDict()
         self._response_cache_lock = Lock()
+        self._provider_records: list[ProviderCallRecord] = []
+        self._provider_records_lock = Lock()
+        self.cache_store = cache_store
+        self.pricing = pricing or {}
         self.provider_mode = "openai-compatible"
         self.provider_model = model
 
     def _cache_key(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None) -> str:
-        return json.dumps(
+        payload = json.dumps(
             {
                 "model": self.model,
                 "provider_profile": self.provider_profile,
@@ -98,8 +106,13 @@ class OpenAIClient:
             sort_keys=True,
             ensure_ascii=False,
         )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def _get_cached_response(self, cache_key: str) -> str | None:
+        if self.cache_store is not None:
+            cached = self.cache_store.get(cache_key)
+            if cached is not None:
+                return cached
         if self.response_cache_max_items <= 0:
             return None
         with self._response_cache_lock:
@@ -110,6 +123,9 @@ class OpenAIClient:
             return cached
 
     def _store_cached_response(self, cache_key: str, response: str) -> None:
+        if self.cache_store is not None:
+            self.cache_store.set(cache_key, response)
+            return
         if self.response_cache_max_items <= 0:
             return
         with self._response_cache_lock:
@@ -118,11 +134,49 @@ class OpenAIClient:
             while len(self._response_cache) > self.response_cache_max_items:
                 self._response_cache.popitem(last=False)
 
+    def _record_provider_call(self, record: ProviderCallRecord) -> None:
+        with self._provider_records_lock:
+            self._provider_records.append(record)
+
+    def pop_provider_call_record(self) -> ProviderCallRecord | None:
+        with self._provider_records_lock:
+            if not self._provider_records:
+                return None
+            return self._provider_records.pop(0)
+
+    def cache_stats(self):
+        if self.cache_store is not None:
+            return self.cache_store.stats()
+        from dossier_agent.models import ProviderCacheStats
+
+        return ProviderCacheStats(backend="memory", entries=len(self._response_cache))
+
+    def _usage_tokens(self, usage: Any) -> tuple[int | None, int | None, int | None]:
+        if usage is None:
+            return None, None, None
+        prompt_tokens = getattr(usage, "prompt_tokens", None)
+        completion_tokens = getattr(usage, "completion_tokens", None)
+        total_tokens = getattr(usage, "total_tokens", None)
+        if isinstance(usage, dict):
+            prompt_tokens = usage.get("prompt_tokens")
+            completion_tokens = usage.get("completion_tokens")
+            total_tokens = usage.get("total_tokens")
+        return prompt_tokens, completion_tokens, total_tokens
+
     def _chat(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None = None) -> str:
         effective_reasoning_effort = reasoning_effort or self.reasoning_effort
         cache_key = self._cache_key(system_prompt, user_prompt, effective_reasoning_effort)
+        started = time.perf_counter()
         cached = self._get_cached_response(cache_key)
         if cached is not None:
+            self._record_provider_call(
+                ProviderCallRecord(
+                    model=self.model,
+                    cache_status="hit",
+                    duration_ms=(time.perf_counter() - started) * 1000,
+                    status="success",
+                )
+            )
             return cached
 
         last_error: Exception | None = None
@@ -142,6 +196,24 @@ class OpenAIClient:
                 )
                 content = response.choices[0].message.content or ""
                 self._store_cached_response(cache_key, content)
+                prompt_tokens, completion_tokens, total_tokens = self._usage_tokens(getattr(response, "usage", None))
+                self._record_provider_call(
+                    ProviderCallRecord(
+                        model=self.model,
+                        cache_status="miss" if self.cache_store is not None or self.response_cache_max_items > 0 else "bypass",
+                        duration_ms=(time.perf_counter() - started) * 1000,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        estimated_cost_usd=estimate_cost_usd(
+                            self.pricing,
+                            self.model,
+                            prompt_tokens,
+                            completion_tokens,
+                        ),
+                        status="success",
+                    )
+                )
                 return content
             except Exception as exc:  # pragma: no cover - exercised through integration/smoke usage
                 last_error = exc
@@ -150,6 +222,15 @@ class OpenAIClient:
                 if self.retry_backoff_seconds > 0:
                     time.sleep(self.retry_backoff_seconds * (attempt + 1))
         assert last_error is not None
+        self._record_provider_call(
+            ProviderCallRecord(
+                model=self.model,
+                cache_status="miss" if self.cache_store is not None or self.response_cache_max_items > 0 else "bypass",
+                duration_ms=(time.perf_counter() - started) * 1000,
+                status="error",
+                error=str(last_error),
+            )
+        )
         raise last_error
 
     def _truncate(self, text: str, max_chars: int) -> str:
