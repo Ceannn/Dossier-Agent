@@ -5,6 +5,7 @@ from dossier_agent.models import (
     FlightRecorderReport,
     InterviewDemoBundle,
     InterviewPacket,
+    MultiAgentReviewReport,
     PromptEvalSuiteRecord,
     ProviderBenchmarkRow,
     RunEvent,
@@ -125,6 +126,7 @@ def build_interview_packet(
     confidence_budget: ConfidenceBudgetReport,
     failure_injection: dict,
     realistic_stress: dict | None = None,
+    multi_agent_review: MultiAgentReviewReport | None = None,
 ) -> InterviewPacket:
     elevator_pitch = (
         "Dossier Agent is an evidence-governed research workflow: the LLM can draft, "
@@ -136,6 +138,7 @@ def build_interview_packet(
         "Show the run: sources become evidence items, conflicts are reviewed, and only approved evidence reaches generation.",
         "Open the Flight Recorder: each step has input/output hashes and a replay fingerprint for postmortems.",
         "Open the Confidence Budget: completed output can still be blocked if evidence/support/policy quality is weak.",
+        "Run Multi-Agent Review Mode: bull, bear, and audit reviewers pressure-test the same approved evidence without taking over the workflow.",
         "Run Failure Injection: provider failures and hallucinated citations still complete without citation pollution.",
     ]
     architecture_bullets = [
@@ -144,6 +147,7 @@ def build_interview_packet(
         "Trust layer includes citation integrity, evidence gaps, support matrix, policy-as-code checks, and low-confidence points.",
         "Provider operations are observable through cache status, token usage, estimated cost, duration, and per-stage summaries.",
         "Queue execution supports concurrency limits and duplicate active-job protection.",
+        "Multi-agent mode is bounded: reviewer agents can critique, but cannot create facts or override evidence approval.",
     ]
     demo_commands = [
         "python scripts/run_interview_demo.py --json-out /tmp/dossier_interview_demo.json --markdown-out /tmp/dossier_interview_demo.md",
@@ -151,6 +155,7 @@ def build_interview_packet(
         "python scripts/run_realistic_stress_scenarios.py --json-out /tmp/dossier_realistic_stress_interview.json",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/flight-recorder",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/confidence-budget",
+        "curl -X POST http://127.0.0.1:8000/api/runs/{run_id}/multi-agent-review",
     ]
     failure_passed = failure_injection.get("passed_profiles", 0)
     failure_total = failure_injection.get("total_profiles", 0)
@@ -161,6 +166,11 @@ def build_interview_packet(
         f"Confidence budget decision is {confidence_budget.decision} with score {confidence_budget.confidence_score}.",
         "Citation integrity remains a hard gate; phantom or unapproved citations are removed or blocked.",
     ]
+    if multi_agent_review:
+        acceptance_checks.append(
+            f"Multi-agent review decision impact is {multi_agent_review.decision_impact} "
+            f"with confidence delta {multi_agent_review.confidence_delta}."
+        )
     if stress_summary:
         acceptance_checks.append(
             f"Realistic stress passes {stress_summary.get('passed_tasks', 0)}/{stress_summary.get('total_tasks', 0)} tasks."
@@ -189,10 +199,28 @@ def build_interview_packet(
         "",
         "## Acceptance Checks",
         *[f"- {item}" for item in acceptance_checks],
-        "",
-        "## Known Limitations",
-        *[f"- {item}" for item in known_limitations],
     ]
+    if multi_agent_review:
+        role_lines = [
+            f"- {review.role}: {len(review.findings)} finding(s), safe_to_use={review.safe_to_use}"
+            for review in multi_agent_review.agents
+        ]
+        markdown_lines.extend(
+            [
+                "",
+                "## Multi-Agent Review Mode",
+                multi_agent_review.summary,
+                "",
+                *role_lines,
+            ]
+        )
+    markdown_lines.extend(
+        [
+            "",
+            "## Known Limitations",
+            *[f"- {item}" for item in known_limitations],
+        ]
+    )
     return InterviewPacket(
         generated_by=actor_id,
         elevator_pitch=elevator_pitch,
@@ -207,5 +235,6 @@ def build_interview_packet(
             "confidence_budget": confidence_budget.model_dump(mode="json"),
             "failure_injection": failure_injection,
             "realistic_stress": realistic_stress,
+            "multi_agent_review": multi_agent_review.model_dump(mode="json") if multi_agent_review else None,
         },
     )

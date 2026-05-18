@@ -11,6 +11,7 @@ from dossier_agent.services.confidence import build_confidence_budget_report
 from dossier_agent.services.failure_injection import run_failure_injection_demo
 from dossier_agent.services.flight_recorder import build_flight_recorder_report
 from dossier_agent.services.interview import build_interview_packet
+from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
 from dossier_agent.workflow import WorkflowService
 
 from tests.api_harness import ApiHarness
@@ -100,12 +101,14 @@ def test_interview_packet_contains_talk_track_and_acceptance_checks() -> None:
     recorder = build_flight_recorder_report(state)
     budget = build_confidence_budget_report(state)
     failure = run_failure_injection_demo(limit=1)
+    multi_agent = build_multi_agent_review_report(state)
 
     packet = build_interview_packet(
         actor_id="owner-1",
         flight_recorder=recorder,
         confidence_budget=budget,
         failure_injection=failure.model_dump(mode="json"),
+        multi_agent_review=multi_agent,
     )
 
     assert "evidence-governed research workflow" in packet.elevator_pitch
@@ -113,8 +116,42 @@ def test_interview_packet_contains_talk_track_and_acceptance_checks() -> None:
     assert packet.architecture_bullets
     assert packet.demo_commands
     assert any("Failure injection passes" in check for check in packet.acceptance_checks)
+    assert any("Multi-agent review decision impact" in check for check in packet.acceptance_checks)
     assert "# Dossier Agent Interview Packet" in packet.markdown
     assert "## Acceptance Checks" in packet.markdown
+    assert "## Multi-Agent Review Mode" in packet.markdown
+
+
+def test_multi_agent_review_uses_bounded_roles_and_approved_evidence_only() -> None:
+    state = completed_demo_state()
+
+    report = build_multi_agent_review_report(state)
+
+    assert {agent.role for agent in report.agents} == {"bull_case", "bear_case", "audit"}
+    approved_ids = set(state.approved_evidence_ids)
+    cited_ids = {
+        evidence_id
+        for agent in report.agents
+        for finding in agent.findings
+        for evidence_id in finding.evidence_ids
+    }
+    assert cited_ids <= approved_ids
+    assert report.decision_impact in {"blocked", "needs_review", "publish"}
+    assert report.confidence_budget.run_id == state.run_id
+    assert "bounded pressure-test" in report.summary
+
+
+def test_multi_agent_review_blocks_unresolved_conflicts() -> None:
+    question, sources = load_demo_payload()
+    workflow = WorkflowService(repo=InMemoryRunRepository(), llm=FakeLLMClient())
+    state = workflow.create_run(question, sources)
+
+    report = build_multi_agent_review_report(state)
+
+    assert report.decision_impact == "blocked"
+    audit = next(agent for agent in report.agents if agent.role == "audit")
+    assert not audit.safe_to_use
+    assert any("unresolved conflict" in violation for violation in audit.violations)
 
 
 def test_interview_endpoints_expose_flight_recorder_confidence_and_failure_harness() -> None:
@@ -129,6 +166,7 @@ def test_interview_endpoints_expose_flight_recorder_confidence_and_failure_harne
 
     recorder_resp = client.get(f"/api/runs/{run_id}/flight-recorder")
     confidence_resp = client.get(f"/api/runs/{run_id}/confidence-budget")
+    multi_agent_resp = client.post(f"/api/runs/{run_id}/multi-agent-review")
     failure_resp = client.post("/api/failure-injection/demo?limit=1")
     packet_resp = client.post(f"/api/interview/packet?run_id={run_id}", headers={"X-Dossier-Actor": "owner-1"})
 
@@ -136,6 +174,9 @@ def test_interview_endpoints_expose_flight_recorder_confidence_and_failure_harne
     assert recorder_resp.json()["summary"]["step_count"] >= 7
     assert confidence_resp.status_code == 200
     assert confidence_resp.json()["decision"] == "blocked"
+    assert multi_agent_resp.status_code == 200
+    assert {agent["role"] for agent in multi_agent_resp.json()["agents"]} == {"bull_case", "bear_case", "audit"}
+    assert multi_agent_resp.json()["decision_impact"] == "blocked"
     assert failure_resp.status_code == 200
     assert failure_resp.json()["passed_profiles"] == 1
     assert packet_resp.status_code == 200

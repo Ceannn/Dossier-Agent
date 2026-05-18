@@ -30,6 +30,7 @@ from dossier_agent.models import (
     LLMTraceEvent,
     MemorySuggestion,
     MetricDelta,
+    MultiAgentReviewReport,
     NotificationRecord,
     OpsCycleRecord,
     OpsAnomaly,
@@ -88,6 +89,7 @@ from dossier_agent.services.graph_trace import build_graph_trace
 from dossier_agent.services.guardrails import build_policy_check_report
 from dossier_agent.services.interview import build_interview_demo_bundle, build_interview_packet
 from dossier_agent.services.memory import build_memory_suggestions
+from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
 from dossier_agent.services.notifications import build_notification_from_escalation, dedupe_notifications
 from dossier_agent.services.llm import OpenAIClient
 from dossier_agent.services.diagnostics import summarize_trace
@@ -1362,6 +1364,7 @@ def create_app(
             flight_recorder=build_flight_recorder_report(state),
             confidence_budget=build_confidence_budget_report(state),
             failure_injection=failure_report.model_dump(mode="json"),
+            multi_agent_review=build_multi_agent_review_report(state),
         )
 
     @app.post("/api/runs", response_model=CreateRunResponse)
@@ -2115,6 +2118,11 @@ def create_app(
     async def get_run_confidence_budget(run_id: str) -> ConfidenceBudgetReport:
         state = app.state.workflow.get_run(run_id)
         return build_confidence_budget_report(state)
+
+    @app.post("/api/runs/{run_id}/multi-agent-review", response_model=MultiAgentReviewReport)
+    async def run_multi_agent_review(run_id: str) -> MultiAgentReviewReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_multi_agent_review_report(state)
 
     @app.post("/api/failure-injection/demo", response_model=FailureInjectionReport)
     async def run_failure_injection_demo_endpoint(limit: int = 0) -> FailureInjectionReport:

@@ -50,6 +50,9 @@ SourceReliabilityLabel = Literal["primary", "secondary", "commentary", "unknown"
 SuggestedResolution = Literal["keep_a", "keep_b", "keep_both", "manual_review"]
 GenerationMode = Literal["llm", "deterministic_fallback"]
 LLMTraceStatus = Literal["started", "success", "fallback", "error", "skipped"]
+MultiAgentRole = Literal["bull_case", "bear_case", "audit"]
+MultiAgentFindingSeverity = Literal["info", "warning", "critical"]
+MultiAgentDecisionImpact = Literal["publish", "needs_review", "blocked"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -385,6 +388,39 @@ class ConfidenceBudgetReport(BaseModel):
     blocking_risks: list[str] = Field(default_factory=list)
     components: list[ConfidenceBudgetComponent] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class MultiAgentFinding(BaseModel):
+    finding_id: str = Field(default_factory=lambda: str(uuid4()))
+    role: MultiAgentRole
+    severity: MultiAgentFindingSeverity = "info"
+    title: str
+    detail: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    related_conflict_ids: list[str] = Field(default_factory=list)
+    recommendation: str = ""
+
+
+class MultiAgentRoleReview(BaseModel):
+    role: MultiAgentRole
+    stance: str
+    safe_to_use: bool = True
+    findings: list[MultiAgentFinding] = Field(default_factory=list)
+    cited_evidence_ids: list[str] = Field(default_factory=list)
+    violations: list[str] = Field(default_factory=list)
+    summary: str = ""
+
+
+class MultiAgentReviewReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    mode: str = "bounded_reviewer_panel"
+    agents: list[MultiAgentRoleReview] = Field(default_factory=list)
+    decision_impact: MultiAgentDecisionImpact = "needs_review"
+    confidence_delta: float = 0.0
+    recommended_actions: list[str] = Field(default_factory=list)
+    summary: str
+    confidence_budget: ConfidenceBudgetReport
 
 
 class FailureInjectionResult(BaseModel):

@@ -11,6 +11,7 @@ from dossier_agent.services.failure_injection import run_failure_injection_demo
 from dossier_agent.services.fake_llm import FakeLLMClient
 from dossier_agent.services.flight_recorder import build_flight_recorder_report
 from dossier_agent.services.interview import build_interview_packet
+from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
 from dossier_agent.workflow import WorkflowService
 
 
@@ -41,18 +42,21 @@ def _run_demo() -> dict:
     final_state = workflow.resume_run(review_state.run_id, actions=_resolve_actions(review_state), approved=True)
     flight_recorder = build_flight_recorder_report(final_state)
     confidence_budget = build_confidence_budget_report(final_state)
+    multi_agent_review = build_multi_agent_review_report(final_state)
     failure_injection = run_failure_injection_demo()
     packet = build_interview_packet(
         actor_id="interview-demo",
         flight_recorder=flight_recorder,
         confidence_budget=confidence_budget,
         failure_injection=failure_injection.model_dump(mode="json"),
+        multi_agent_review=multi_agent_review,
     )
     return {
         "run": final_state.model_dump(mode="json"),
         "blocked_confidence_budget": blocked_budget.model_dump(mode="json"),
         "flight_recorder": flight_recorder.model_dump(mode="json"),
         "confidence_budget": confidence_budget.model_dump(mode="json"),
+        "multi_agent_review": multi_agent_review.model_dump(mode="json"),
         "failure_injection": failure_injection.model_dump(mode="json"),
         "interview_packet": packet.model_dump(mode="json"),
     }
@@ -62,6 +66,7 @@ def _markdown(report: dict) -> str:
     run = report["run"]
     flight = report["flight_recorder"]
     budget = report["confidence_budget"]
+    multi_agent = report["multi_agent_review"]
     blocked = report["blocked_confidence_budget"]
     failure = report["failure_injection"]
     packet = report["interview_packet"]
@@ -120,6 +125,23 @@ def _markdown(report: dict) -> str:
     lines.extend(
         [
             "",
+            "## Multi-Agent Review Mode",
+            "",
+            f"- Decision impact: `{multi_agent['decision_impact']}`",
+            f"- Confidence delta: {multi_agent['confidence_delta']}",
+            "",
+            "| Reviewer | Safe To Use | Findings | Violations |",
+            "|---|---:|---:|---:|",
+        ]
+    )
+    for agent in multi_agent["agents"]:
+        lines.append(
+            f"| {agent['role']} | {agent['safe_to_use']} | {len(agent['findings'])} | "
+            f"{len(agent['violations'])} |"
+        )
+    lines.extend(
+        [
+            "",
             "## Failure Injection Harness",
             "",
             f"- Passed profiles: {failure['passed_profiles']}/{failure['total_profiles']}",
@@ -155,6 +177,11 @@ def main() -> None:
     print(
         f"confidence={report['confidence_budget']['confidence_score']} "
         f"decision={report['confidence_budget']['decision']}"
+    )
+    print(
+        "multi_agent_review="
+        f"{report['multi_agent_review']['decision_impact']} "
+        f"delta={report['multi_agent_review']['confidence_delta']}"
     )
     print(
         "failure_injection="
