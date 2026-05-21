@@ -38,6 +38,8 @@ class Settings:
     web_extractor: str = os.getenv("DOSSIER_WEB_EXTRACTOR", "trafilatura")
     worker_concurrency: int = int(os.getenv("DOSSIER_WORKER_CONCURRENCY", "2"))
     max_active_jobs: int = int(os.getenv("DOSSIER_MAX_ACTIVE_JOBS", "4"))
+    queue_lease_timeout_seconds: int = int(os.getenv("DOSSIER_QUEUE_LEASE_TIMEOUT_SECONDS", "900"))
+    queue_max_attempts: int = int(os.getenv("DOSSIER_QUEUE_MAX_ATTEMPTS", "3"))
     api_host: str = os.getenv("API_HOST", "127.0.0.1")
     api_port: int = int(os.getenv("API_PORT", "8000"))
 

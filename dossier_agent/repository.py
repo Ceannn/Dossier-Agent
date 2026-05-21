@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from threading import Lock
 from typing import Protocol
 
@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 
 from dossier_agent.config import Settings
 from dossier_agent.db import get_connection
-from dossier_agent.models import ArtifactVersion, BenchmarkSnapshotRecord, EvalRecord, InterviewDemoBundle, NotificationRecord, OpsAnomaly, OpsCycleRecord, PortfolioDigestRecord, PromptEvalSuiteRecord, ProviderCallRecord, ReviewDecision, RunEvent, RunJob, RunState, SLAPolicyOverrideRecord, WeeklyOpsReportRecord, utcnow
+from dossier_agent.models import ArtifactVersion, BenchmarkSnapshotRecord, EvalRecord, InterviewDemoBundle, NotificationRecord, OpsAnomaly, OpsCycleRecord, PortfolioDigestRecord, PromptEvalSuiteRecord, ProviderCallRecord, QueueReclaimReport, ReviewDecision, RunEvent, RunJob, RunState, SLAPolicyOverrideRecord, WeeklyOpsReportRecord, utcnow
 
 
 class RunRepository(Protocol):
@@ -35,6 +35,13 @@ class RunRepository(Protocol):
     def complete_job(self, job_id: str) -> RunJob | None: ...
 
     def fail_job(self, job_id: str, error: str) -> RunJob | None: ...
+
+    def reclaim_stale_jobs(
+        self,
+        lease_timeout_seconds: int,
+        max_attempts: int,
+        now: datetime | None = None,
+    ) -> QueueReclaimReport: ...
 
     def save_eval_result(self, record: EvalRecord) -> EvalRecord: ...
 
@@ -369,6 +376,62 @@ class PostgresRunRepository:
         if not row:
             return None
         return self._build_job(row)
+
+    def reclaim_stale_jobs(
+        self,
+        lease_timeout_seconds: int,
+        max_attempts: int,
+        now: datetime | None = None,
+    ) -> QueueReclaimReport:
+        reclaimed_at = now or utcnow()
+        cutoff = reclaimed_at - timedelta(seconds=max(lease_timeout_seconds, 1))
+        with get_connection(self.settings) as conn, conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                UPDATE run_jobs
+                SET status = 'failed',
+                    finished_at = %s,
+                    last_error = %s,
+                    updated_at = %s
+                WHERE status = 'running'
+                  AND claimed_at IS NOT NULL
+                  AND claimed_at < %s
+                  AND attempt_count >= %s
+                RETURNING job_id
+                """,
+                (reclaimed_at, "Queue lease expired; max attempts exhausted.", reclaimed_at, cutoff, max_attempts),
+            )
+            failed_rows = cur.fetchall()
+            cur.execute(
+                """
+                UPDATE run_jobs
+                SET status = 'pending',
+                    claimed_at = NULL,
+                    last_error = %s,
+                    updated_at = %s,
+                    available_at = %s
+                WHERE status = 'running'
+                  AND claimed_at IS NOT NULL
+                  AND claimed_at < %s
+                  AND attempt_count < %s
+                RETURNING job_id
+                """,
+                ("Queue lease expired; reclaimed for retry.", reclaimed_at, reclaimed_at, cutoff, max_attempts),
+            )
+            reclaimed_rows = cur.fetchall()
+            conn.commit()
+        return QueueReclaimReport(
+            reclaimed_jobs=len(reclaimed_rows),
+            failed_jobs=len(failed_rows),
+            lease_timeout_seconds=lease_timeout_seconds,
+            max_attempts=max_attempts,
+            job_ids=[str(row["job_id"]) for row in [*failed_rows, *reclaimed_rows]],
+            summary={
+                "cutoff": cutoff.isoformat(),
+                "failed_job_ids": [str(row["job_id"]) for row in failed_rows],
+                "reclaimed_job_ids": [str(row["job_id"]) for row in reclaimed_rows],
+            },
+        )
 
     def save_eval_result(self, record: EvalRecord) -> EvalRecord:
         with get_connection(self.settings) as conn, conn.cursor() as cur:
@@ -1419,6 +1482,45 @@ class InMemoryRunRepository:
         job.last_error = error
         job.updated_at = finished_at
         return RunJob.model_validate(job.model_dump(mode="json"))
+
+    def reclaim_stale_jobs(
+        self,
+        lease_timeout_seconds: int,
+        max_attempts: int,
+        now: datetime | None = None,
+    ) -> QueueReclaimReport:
+        reclaimed_at = now or utcnow()
+        cutoff = reclaimed_at - timedelta(seconds=max(lease_timeout_seconds, 1))
+        reclaimed_ids: list[str] = []
+        failed_ids: list[str] = []
+        with self._job_lock:
+            for job in self.jobs.values():
+                if job.status != "running" or job.claimed_at is None or job.claimed_at >= cutoff:
+                    continue
+                if job.attempt_count >= max_attempts:
+                    job.status = "failed"
+                    job.finished_at = reclaimed_at
+                    job.last_error = "Queue lease expired; max attempts exhausted."
+                    failed_ids.append(job.job_id)
+                else:
+                    job.status = "pending"
+                    job.claimed_at = None
+                    job.available_at = reclaimed_at
+                    job.last_error = "Queue lease expired; reclaimed for retry."
+                    reclaimed_ids.append(job.job_id)
+                job.updated_at = reclaimed_at
+        return QueueReclaimReport(
+            reclaimed_jobs=len(reclaimed_ids),
+            failed_jobs=len(failed_ids),
+            lease_timeout_seconds=lease_timeout_seconds,
+            max_attempts=max_attempts,
+            job_ids=[*failed_ids, *reclaimed_ids],
+            summary={
+                "cutoff": cutoff.isoformat(),
+                "failed_job_ids": failed_ids,
+                "reclaimed_job_ids": reclaimed_ids,
+            },
+        )
 
     def save_eval_result(self, record: EvalRecord) -> EvalRecord:
         stored = EvalRecord.model_validate(record.model_dump(mode="json"))

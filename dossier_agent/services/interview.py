@@ -139,7 +139,7 @@ def build_interview_packet(
         "Open the Flight Recorder: each step has input/output hashes and a replay fingerprint for postmortems.",
         "Open the Confidence Budget: completed output can still be blocked if evidence/support/policy quality is weak.",
         "Run Multi-Agent Review Mode: bull, bear, and audit reviewers pressure-test the same approved evidence without taking over the workflow.",
-        "Close with the harness stack: Financial Fact Kernel, Agent Contract Harness, Evidence Firewall, Replay Harness, Red Team Harness, Memo Integrity Gate, and Agent Flight Recorder.",
+        "Close with the harness stack: Context Compression Report, Privacy Guard, Queue Lease Reclaimer, Financial Fact Kernel, Agent Contract Harness, Evidence Firewall, Replay Harness, Red Team Harness, Memo Integrity Gate, and Agent Flight Recorder.",
         "Run Failure Injection: provider failures and hallucinated citations still complete without citation pollution.",
     ]
     architecture_bullets = [
@@ -149,7 +149,7 @@ def build_interview_packet(
         "Provider operations are observable through cache status, token usage, estimated cost, duration, and per-stage summaries.",
         "Queue execution supports concurrency limits and duplicate active-job protection.",
         "Multi-agent mode is bounded: reviewer agents can critique, but cannot create facts or override evidence approval.",
-        "Interview harnesses turn agent safety into runnable artifacts: financial fact issues, contract violations, firewall findings, replay fingerprints, red-team pass rate, and integrity gate decisions.",
+        "Interview harnesses turn agent safety into runnable artifacts: compression ratios, privacy findings, queue reclaim reports, financial fact issues, contract violations, firewall findings, replay fingerprints, red-team pass rate, and integrity gate decisions.",
     ]
     demo_commands = [
         "python scripts/run_interview_demo.py --json-out /tmp/dossier_interview_demo.json --markdown-out /tmp/dossier_interview_demo.md",
@@ -157,12 +157,15 @@ def build_interview_packet(
         "python scripts/run_realistic_stress_scenarios.py --json-out /tmp/dossier_realistic_stress_interview.json",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/flight-recorder",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/confidence-budget",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/context-compression",
+        "curl http://127.0.0.1:8000/api/runs/{run_id}/privacy-guard",
         "curl -X POST http://127.0.0.1:8000/api/runs/{run_id}/multi-agent-review",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/evidence-firewall",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/replay-harness",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/memo-integrity-gate",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/agent-contracts",
         "curl http://127.0.0.1:8000/api/runs/{run_id}/financial-facts",
+        "curl -X POST http://127.0.0.1:8000/api/queue/reclaim-stale",
         "python scripts/run_red_team_harness.py --json-out /tmp/dossier_red_team_harness.json",
         "python scripts/run_agent_contract_harness.py --json-out /tmp/dossier_contract_harness.json",
     ]

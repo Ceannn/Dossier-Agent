@@ -50,8 +50,11 @@ from dossier_agent.models import (
     ProviderUsageSummary,
     ProviderBenchmarkDiffRow,
     ProviderBenchmarkRow,
+    ContextCompressionReport,
     QueueAnalytics,
     QueueEscalation,
+    PrivacyGuardReport,
+    QueueReclaimReport,
     RedTeamHarnessReport,
     ReplayHarnessReport,
     ReviewAction,
@@ -81,6 +84,7 @@ from dossier_agent.services.agent_contracts import build_agent_contract_report, 
 from dossier_agent.services.benchmark_export import build_benchmark_snapshot
 from dossier_agent.services.changes import compare_digest_records, detect_ops_anomalies
 from dossier_agent.services.compare import compare_artifact_versions
+from dossier_agent.services.context_compression import build_context_compression_report
 from dossier_agent.services.digest import build_portfolio_digest
 from dossier_agent.services.eval import (
     eval_claim_evidence_alignment,
@@ -121,6 +125,7 @@ from dossier_agent.services.risk_dossier import (
 from dossier_agent.services.ops_automation import run_ops_cycle
 from dossier_agent.services.ops import age_hours, build_portfolio_dashboard, build_portfolio_health, build_provider_benchmark, build_queue_analytics, build_queue_escalations, is_overdue, summarize_run_lifecycle
 from dossier_agent.services.policy import apply_policy_overrides, get_sla_policy
+from dossier_agent.services.privacy_guard import build_privacy_guard_report
 from dossier_agent.services.prompt_eval import run_prompt_eval_suite
 from dossier_agent.services.reporting import (
     build_actor_scorecards,
@@ -1307,6 +1312,8 @@ def create_app(
         workflow=workflow,
         concurrency=resolved_settings.worker_concurrency,
         max_active_jobs=resolved_settings.max_active_jobs,
+        lease_timeout_seconds=resolved_settings.queue_lease_timeout_seconds,
+        max_attempts=resolved_settings.queue_max_attempts,
     )
     app.state.settings = resolved_settings
 
@@ -2136,6 +2143,16 @@ def create_app(
         state = app.state.workflow.get_run(run_id)
         return build_confidence_budget_report(state)
 
+    @app.get("/api/runs/{run_id}/context-compression", response_model=ContextCompressionReport)
+    async def get_context_compression(run_id: str) -> ContextCompressionReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_context_compression_report(state)
+
+    @app.get("/api/runs/{run_id}/privacy-guard", response_model=PrivacyGuardReport)
+    async def get_privacy_guard(run_id: str) -> PrivacyGuardReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_privacy_guard_report(state)
+
     @app.post("/api/runs/{run_id}/multi-agent-review", response_model=MultiAgentReviewReport)
     async def run_multi_agent_review(run_id: str) -> MultiAgentReviewReport:
         state = app.state.workflow.get_run(run_id)
@@ -2183,6 +2200,10 @@ def create_app(
     @app.post("/api/agent-contract-harness/run", response_model=AgentContractHarnessReport)
     async def run_agent_contract_harness_endpoint(limit: int = 0) -> AgentContractHarnessReport:
         return run_agent_contract_harness(limit=limit)
+
+    @app.post("/api/queue/reclaim-stale", response_model=QueueReclaimReport)
+    async def reclaim_stale_queue_jobs() -> QueueReclaimReport:
+        return app.state.worker.reclaim_stale_jobs()
 
     @app.get("/api/runs/{run_id}/provider-usage", response_model=ProviderUsageSummary)
     async def get_run_provider_usage(run_id: str) -> ProviderUsageSummary:

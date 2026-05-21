@@ -73,6 +73,8 @@ FinancialMetricFamily = Literal[
 FinancialPeriodType = Literal["annual", "quarter", "half", "point_in_time", "unknown"]
 FinancialBasis = Literal["gaap", "non_gaap", "adjusted", "unknown"]
 FinancialFactIssueType = Literal["metric_family_mismatch", "period_mismatch", "basis_mismatch", "direction_mismatch", "value_mismatch"]
+PrivacyFindingType = Literal["email", "phone", "ssn", "secret", "api_key", "bearer_token"]
+PrivacyScope = Literal["source", "evidence", "memo", "provider_replay"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -600,6 +602,57 @@ class FinancialFactKernelReport(BaseModel):
     critical_issues: int = 0
     facts: list[FinancialFact] = Field(default_factory=list)
     issues: list[FinancialFactIssue] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class ContextCompressionStage(BaseModel):
+    stage: str
+    char_count: int = 0
+    item_count: int = 0
+    compression_ratio_from_raw: float = 0.0
+    notes: str = ""
+
+
+class ContextCompressionReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    raw_chars: int = 0
+    final_prompt_chars: int = 0
+    compression_ratio_raw_to_prompt: float = 0.0
+    evidence_retention_rate: float = 0.0
+    citation_coverage_rate: float = 0.0
+    stages: list[ContextCompressionStage] = Field(default_factory=list)
+    dropped_source_count: int = 0
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class PrivacyFinding(BaseModel):
+    finding_id: str = Field(default_factory=lambda: str(uuid4()))
+    finding_type: PrivacyFindingType
+    scope: PrivacyScope
+    severity: PolicyCheckSeverity = "warning"
+    location: str
+    redacted_preview: str
+    recommended_action: str
+
+
+class PrivacyGuardReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    finding_count: int = 0
+    critical_findings: int = 0
+    safe_for_provider: bool = True
+    findings: list[PrivacyFinding] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class QueueReclaimReport(BaseModel):
+    generated_at: datetime = Field(default_factory=utcnow)
+    reclaimed_jobs: int = 0
+    failed_jobs: int = 0
+    lease_timeout_seconds: int
+    max_attempts: int
+    job_ids: list[str] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
 
 

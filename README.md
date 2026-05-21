@@ -46,6 +46,8 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/runs/{id}/diagnostics/summary` 查看单 run 的 provider health 摘要
 - `GET /api/runs/{id}/flight-recorder` 查看 Agent Flight Recorder：每步 input/output hash、fallback、provider call、citation 和 replay fingerprint
 - `GET /api/runs/{id}/confidence-budget` 查看 Confidence Budget：source/citation/conflict/support/execution/policy 分项得分与 publish gate
+- `GET /api/runs/{id}/context-compression` 查看 Context Compression Report：raw/source/chunk/evidence/prompt 字符压缩率与 citation coverage
+- `GET /api/runs/{id}/privacy-guard` 查看 Privacy Guard：email、phone、SSN、token/API key 等敏感信息风险
 - `POST /api/runs/{id}/multi-agent-review` 运行 bounded Multi-Agent Review Mode：bull/bear/audit 只基于 approved evidence 做压力测试
 - `GET /api/runs/{id}/evidence-firewall` 查看 Evidence Firewall：prompt injection、stale source、低可信来源和 HTML 噪声检查
 - `GET /api/runs/{id}/replay-harness` 查看 Replay Harness：state-level replay fingerprint 与 hash consistency 检查
@@ -55,6 +57,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `POST /api/failure-injection/demo` 运行 Failure Injection Harness，模拟 provider failure、phantom citation、compound degradation
 - `POST /api/red-team-harness/run` 运行 Red Team Harness adversarial scenarios
 - `POST /api/agent-contract-harness/run` 运行 Agent Contract Harness synthetic scenarios
+- `POST /api/queue/reclaim-stale` 手动运行 Queue Lease Reclaimer，恢复超时 running job
 - `GET /api/runs/{id}/provider-usage` 查看单 run provider call、cache hit、token 和 estimated cost 汇总
 - `GET /api/portfolio/provider-usage` 查看 portfolio provider usage 聚合
 - `GET /api/provider-cache/stats` 查看 provider cache backend 与命中统计
@@ -190,6 +193,8 @@ OPENAI_RETRY_BACKOFF_SECONDS=0.75
 DOSSIER_PROVIDER_PROFILE=balanced
 OPENAI_PROVIDER_REPLAY_MODE=record
 OPENAI_PROVIDER_REPLAY_PATH=.dossier/provider_replay.sqlite3
+DOSSIER_QUEUE_LEASE_TIMEOUT_SECONDS=900
+DOSSIER_QUEUE_MAX_ATTEMPTS=3
 ```
 
 开发和测试时建议保留：

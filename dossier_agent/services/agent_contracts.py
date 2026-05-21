@@ -14,6 +14,7 @@ from dossier_agent.services.fake_llm import FakeLLMClient
 from dossier_agent.services.financial_fact_kernel import build_financial_fact_kernel_report
 from dossier_agent.services.memo import extract_citation_ids
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
+from dossier_agent.services.privacy_guard import build_privacy_guard_report
 from dossier_agent.workflow import WorkflowService
 
 
@@ -53,6 +54,7 @@ def build_agent_contract_report(state: RunState) -> AgentContractReport:
     cited_ids = set(extract_citation_ids(citation_text))
     firewall = build_evidence_firewall_report(state)
     financial = build_financial_fact_kernel_report(state)
+    privacy = build_privacy_guard_report(state)
     multi_agent = build_multi_agent_review_report(state)
 
     checks: list[AgentContractCheck] = []
@@ -197,6 +199,16 @@ def build_agent_contract_report(state: RunState) -> AgentContractReport:
             skipped=financial.fact_count == 0,
             evidence_ids=sorted({evidence_id for issue in financial.issues for evidence_id in issue.evidence_ids}),
             metadata={"fact_count": financial.fact_count, "issue_count": financial.issue_count},
+        )
+    )
+    checks.append(
+        _check(
+            contract_id="privacy_guard.no_critical_secrets",
+            agent_node="privacy_guard",
+            title="Privacy Guard must block critical secrets before provider persistence",
+            passed=privacy.critical_findings == 0,
+            detail=f"Privacy Guard found {privacy.finding_count} issue(s), {privacy.critical_findings} critical.",
+            metadata={"finding_count": privacy.finding_count, "critical_findings": privacy.critical_findings},
         )
     )
 

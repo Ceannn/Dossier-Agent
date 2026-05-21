@@ -15,11 +15,21 @@ class RunWorker:
         workflow: WorkflowService,
         concurrency: int = 1,
         max_active_jobs: int | None = None,
+        lease_timeout_seconds: int = 900,
+        max_attempts: int = 3,
     ) -> None:
         self.repo = repo
         self.workflow = workflow
         self.concurrency = max(1, concurrency)
         self.max_active_jobs = max_active_jobs if max_active_jobs is not None else self.concurrency
+        self.lease_timeout_seconds = max(lease_timeout_seconds, 1)
+        self.max_attempts = max(max_attempts, 1)
+
+    def reclaim_stale_jobs(self):
+        return self.repo.reclaim_stale_jobs(
+            lease_timeout_seconds=self.lease_timeout_seconds,
+            max_attempts=self.max_attempts,
+        )
 
     def run_next_job(self) -> RunJob | None:
         job = self.repo.claim_next_job()
@@ -49,6 +59,7 @@ class RunWorker:
 
     def run_until_idle(self, max_jobs: int | None = None) -> int:
         processed = 0
+        self.reclaim_stale_jobs()
         while max_jobs is None or processed < max_jobs:
             batch_size = self.concurrency
             if self.max_active_jobs is not None:

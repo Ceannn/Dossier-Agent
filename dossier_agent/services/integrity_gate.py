@@ -6,6 +6,7 @@ from dossier_agent.services.evidence_firewall import build_evidence_firewall_rep
 from dossier_agent.services.financial_fact_kernel import build_financial_fact_kernel_report
 from dossier_agent.services.guardrails import build_policy_check_report
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
+from dossier_agent.services.privacy_guard import build_privacy_guard_report
 
 
 def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport:
@@ -14,6 +15,7 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
     multi_agent = build_multi_agent_review_report(state)
     firewall = build_evidence_firewall_report(state)
     financial = build_financial_fact_kernel_report(state)
+    privacy = build_privacy_guard_report(state)
     checks: list[PolicyCheck] = list(policy.checks)
     checks.append(
         PolicyCheck(
@@ -53,6 +55,15 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
             evidence_ids=sorted({evidence_id for issue in financial.issues for evidence_id in issue.evidence_ids}),
         )
     )
+    checks.append(
+        PolicyCheck(
+            policy_id="privacy_guard.no_critical_secrets",
+            title="Privacy Guard must not find critical secrets before provider calls or replay persistence",
+            status="fail" if privacy.critical_findings else ("warn" if privacy.finding_count else "pass"),
+            severity="critical" if privacy.critical_findings else ("warning" if privacy.finding_count else "info"),
+            detail=f"Privacy Guard found {privacy.finding_count} issue(s), {privacy.critical_findings} critical.",
+        )
+    )
     pass_count = len([check for check in checks if check.status == "pass"])
     warn_count = len([check for check in checks if check.status == "warn"])
     block_count = len([check for check in checks if check.status == "fail"])
@@ -80,5 +91,7 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
             "policy_status": policy.overall_status,
             "financial_fact_issues": financial.issue_count,
             "financial_fact_critical_issues": financial.critical_issues,
+            "privacy_findings": privacy.finding_count,
+            "privacy_critical_findings": privacy.critical_findings,
         },
     )
