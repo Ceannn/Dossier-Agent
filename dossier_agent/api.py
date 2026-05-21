@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from dossier_agent.config import Settings, get_settings
 from dossier_agent.models import (
     ActorScorecard,
+    AgentContractHarnessReport,
+    AgentContractReport,
     AlignmentEvalResult,
     BenchmarkReport,
     BenchmarkNarrativeSummary,
@@ -73,6 +75,7 @@ from dossier_agent.models import (
     utcnow,
 )
 from dossier_agent.repository import PostgresRunRepository
+from dossier_agent.services.agent_contracts import build_agent_contract_report, run_agent_contract_harness
 from dossier_agent.services.benchmark_export import build_benchmark_snapshot
 from dossier_agent.services.changes import compare_digest_records, detect_ops_anomalies
 from dossier_agent.services.compare import compare_artifact_versions
@@ -2147,6 +2150,11 @@ def create_app(
         state = app.state.workflow.get_run(run_id)
         return build_memo_integrity_gate_report(state)
 
+    @app.get("/api/runs/{run_id}/agent-contracts", response_model=AgentContractReport)
+    async def get_agent_contracts(run_id: str) -> AgentContractReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_agent_contract_report(state)
+
     @app.post("/api/failure-injection/demo", response_model=FailureInjectionReport)
     async def run_failure_injection_demo_endpoint(limit: int = 0) -> FailureInjectionReport:
         return run_failure_injection_demo(limit=limit)
@@ -2154,6 +2162,10 @@ def create_app(
     @app.post("/api/red-team-harness/run", response_model=RedTeamHarnessReport)
     async def run_red_team_harness_endpoint(limit: int = 0) -> RedTeamHarnessReport:
         return run_red_team_harness(limit=limit)
+
+    @app.post("/api/agent-contract-harness/run", response_model=AgentContractHarnessReport)
+    async def run_agent_contract_harness_endpoint(limit: int = 0) -> AgentContractHarnessReport:
+        return run_agent_contract_harness(limit=limit)
 
     @app.get("/api/runs/{run_id}/provider-usage", response_model=ProviderUsageSummary)
     async def get_run_provider_usage(run_id: str) -> ProviderUsageSummary:

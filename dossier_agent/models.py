@@ -56,6 +56,8 @@ MultiAgentDecisionImpact = Literal["publish", "needs_review", "blocked"]
 FirewallFindingType = Literal["prompt_injection", "untrusted_source", "stale_source", "sensitive_instruction", "html_noise"]
 IntegrityGateDecision = Literal["pass", "warn", "block"]
 RedTeamScenarioStatus = Literal["pass", "fail"]
+AgentContractStatus = Literal["pass", "fail", "skipped"]
+AgentContractSeverity = Literal["info", "warning", "critical"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -488,6 +490,39 @@ class RedTeamHarnessReport(BaseModel):
     passed_scenarios: int = 0
     pass_rate: float = 0.0
     results: list[RedTeamScenarioResult] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentContractCheck(BaseModel):
+    contract_id: str
+    agent_node: str
+    title: str
+    status: AgentContractStatus
+    severity: AgentContractSeverity = "critical"
+    detail: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentContractReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    total_contracts: int = 0
+    passed_contracts: int = 0
+    failed_contracts: int = 0
+    skipped_contracts: int = 0
+    hard_failures: int = 0
+    safe_to_continue: bool = True
+    checks: list[AgentContractCheck] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentContractHarnessReport(BaseModel):
+    generated_at: datetime = Field(default_factory=utcnow)
+    total_scenarios: int = 0
+    passed_scenarios: int = 0
+    pass_rate: float = 0.0
+    reports: list[AgentContractReport] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
 
 
