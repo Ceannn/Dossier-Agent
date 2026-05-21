@@ -11,6 +11,7 @@ from dossier_agent.models import (
 from dossier_agent.repository import InMemoryRunRepository
 from dossier_agent.services.evidence_firewall import build_evidence_firewall_report
 from dossier_agent.services.fake_llm import FakeLLMClient
+from dossier_agent.services.financial_fact_kernel import build_financial_fact_kernel_report
 from dossier_agent.services.memo import extract_citation_ids
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
 from dossier_agent.workflow import WorkflowService
@@ -51,6 +52,7 @@ def build_agent_contract_report(state: RunState) -> AgentContractReport:
     citation_text = state.final_memo.markdown if state.final_memo else state.memo_draft
     cited_ids = set(extract_citation_ids(citation_text))
     firewall = build_evidence_firewall_report(state)
+    financial = build_financial_fact_kernel_report(state)
     multi_agent = build_multi_agent_review_report(state)
 
     checks: list[AgentContractCheck] = []
@@ -183,6 +185,18 @@ def build_agent_contract_report(state: RunState) -> AgentContractReport:
             severity="critical",
             evidence_ids=firewall.sanitized_evidence_ids,
             metadata={"finding_count": firewall.finding_count, "blocked": firewall.blocked},
+        )
+    )
+    checks.append(
+        _check(
+            contract_id="financial_fact_kernel.no_critical_mismatch",
+            agent_node="financial_fact_kernel",
+            title="Financial facts must not mix metric family, period, basis, or comparable values",
+            passed=financial.critical_issues == 0,
+            detail=f"Financial Fact Kernel found {financial.issue_count} issue(s), {financial.critical_issues} critical.",
+            skipped=financial.fact_count == 0,
+            evidence_ids=sorted({evidence_id for issue in financial.issues for evidence_id in issue.evidence_ids}),
+            metadata={"fact_count": financial.fact_count, "issue_count": financial.issue_count},
         )
     )
 

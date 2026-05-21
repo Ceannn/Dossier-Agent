@@ -24,6 +24,7 @@ from dossier_agent.models import (
     EvidenceGraph,
     EvalRecord,
     FailureInjectionReport,
+    FinancialFactKernelReport,
     FlightRecorderReport,
     ExemplarRun,
     GenerationProgress,
@@ -91,6 +92,7 @@ from dossier_agent.services.evidence_firewall import build_evidence_firewall_rep
 from dossier_agent.services.confidence import build_confidence_budget_report
 from dossier_agent.services.fake_llm import FakeLLMClient
 from dossier_agent.services.failure_injection import run_failure_injection_demo
+from dossier_agent.services.financial_fact_kernel import build_financial_fact_kernel_report
 from dossier_agent.services.flight_recorder import build_flight_recorder_report
 from dossier_agent.services.gaps import build_evidence_gap_report
 from dossier_agent.services.gold import GoldRegressionResult, run_gold_regression
@@ -2159,6 +2161,11 @@ def create_app(
     async def get_memo_integrity_gate(run_id: str) -> MemoIntegrityGateReport:
         state = app.state.workflow.get_run(run_id)
         return build_memo_integrity_gate_report(state)
+
+    @app.get("/api/runs/{run_id}/financial-facts", response_model=FinancialFactKernelReport)
+    async def get_financial_fact_kernel(run_id: str) -> FinancialFactKernelReport:
+        state = app.state.workflow.get_run(run_id)
+        return build_financial_fact_kernel_report(state)
 
     @app.get("/api/runs/{run_id}/agent-contracts", response_model=AgentContractReport)
     async def get_agent_contracts(run_id: str) -> AgentContractReport:

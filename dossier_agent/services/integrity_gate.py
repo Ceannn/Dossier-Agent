@@ -3,6 +3,7 @@ from __future__ import annotations
 from dossier_agent.models import MemoIntegrityGateReport, PolicyCheck, RunState
 from dossier_agent.services.confidence import build_confidence_budget_report
 from dossier_agent.services.evidence_firewall import build_evidence_firewall_report
+from dossier_agent.services.financial_fact_kernel import build_financial_fact_kernel_report
 from dossier_agent.services.guardrails import build_policy_check_report
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
 
@@ -12,6 +13,7 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
     confidence = build_confidence_budget_report(state)
     multi_agent = build_multi_agent_review_report(state)
     firewall = build_evidence_firewall_report(state)
+    financial = build_financial_fact_kernel_report(state)
     checks: list[PolicyCheck] = list(policy.checks)
     checks.append(
         PolicyCheck(
@@ -41,6 +43,16 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
             evidence_ids=firewall.sanitized_evidence_ids,
         )
     )
+    checks.append(
+        PolicyCheck(
+            policy_id="financial_fact_kernel.consistency",
+            title="Financial Fact Kernel must not find critical metric inconsistencies",
+            status="fail" if financial.critical_issues else ("warn" if financial.issue_count else "pass"),
+            severity="critical" if financial.critical_issues else ("warning" if financial.issue_count else "info"),
+            detail=f"Financial Fact Kernel found {financial.issue_count} issue(s), {financial.critical_issues} critical.",
+            evidence_ids=sorted({evidence_id for issue in financial.issues for evidence_id in issue.evidence_ids}),
+        )
+    )
     pass_count = len([check for check in checks if check.status == "pass"])
     warn_count = len([check for check in checks if check.status == "warn"])
     block_count = len([check for check in checks if check.status == "fail"])
@@ -66,5 +78,7 @@ def build_memo_integrity_gate_report(state: RunState) -> MemoIntegrityGateReport
             "final_memo_present": state.final_memo is not None,
             "approved_evidence_count": len(state.approved_evidence_ids),
             "policy_status": policy.overall_status,
+            "financial_fact_issues": financial.issue_count,
+            "financial_fact_critical_issues": financial.critical_issues,
         },
     )

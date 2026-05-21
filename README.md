@@ -51,6 +51,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/runs/{id}/replay-harness` 查看 Replay Harness：state-level replay fingerprint 与 hash consistency 检查
 - `GET /api/runs/{id}/memo-integrity-gate` 查看 Memo Integrity Gate：citation/conflict/support/policy/confidence/firewall/multi-agent 总门禁
 - `GET /api/runs/{id}/agent-contracts` 查看 Agent Contract Harness 对单 run 的 typed contract / invariant 检查
+- `GET /api/runs/{id}/financial-facts` 查看 Financial Fact Kernel 抽取的 metric/basis/period/value 和金融一致性问题
 - `POST /api/failure-injection/demo` 运行 Failure Injection Harness，模拟 provider failure、phantom citation、compound degradation
 - `POST /api/red-team-harness/run` 运行 Red Team Harness adversarial scenarios
 - `POST /api/agent-contract-harness/run` 运行 Agent Contract Harness synthetic scenarios

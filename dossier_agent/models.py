@@ -59,6 +59,20 @@ IntegrityGateDecision = Literal["pass", "warn", "block"]
 RedTeamScenarioStatus = Literal["pass", "fail"]
 AgentContractStatus = Literal["pass", "fail", "skipped"]
 AgentContractSeverity = Literal["info", "warning", "critical"]
+FinancialMetricFamily = Literal[
+    "revenue",
+    "net_income",
+    "operating_income",
+    "ebitda",
+    "eps",
+    "margin",
+    "cash_flow",
+    "customer_concentration",
+    "other",
+]
+FinancialPeriodType = Literal["annual", "quarter", "half", "point_in_time", "unknown"]
+FinancialBasis = Literal["gaap", "non_gaap", "adjusted", "unknown"]
+FinancialFactIssueType = Literal["metric_family_mismatch", "period_mismatch", "basis_mismatch", "direction_mismatch", "value_mismatch"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -548,6 +562,44 @@ class AgentContractHarnessReport(BaseModel):
     passed_scenarios: int = 0
     pass_rate: float = 0.0
     reports: list[AgentContractReport] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class FinancialFact(BaseModel):
+    fact_id: str = Field(default_factory=lambda: str(uuid4()))
+    evidence_id: str
+    metric_family: FinancialMetricFamily
+    metric_label: str
+    basis: FinancialBasis = "unknown"
+    period_type: FinancialPeriodType = "unknown"
+    fiscal_year: int | None = None
+    fiscal_quarter: str | None = None
+    value: float | None = None
+    unit: str = ""
+    direction: Literal["up", "down", "flat", "unknown"] = "unknown"
+    source_uri: str = ""
+    claim: str
+
+
+class FinancialFactIssue(BaseModel):
+    issue_id: str = Field(default_factory=lambda: str(uuid4()))
+    issue_type: FinancialFactIssueType
+    severity: PolicyCheckSeverity = "warning"
+    title: str
+    detail: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    fact_ids: list[str] = Field(default_factory=list)
+    recommended_action: str
+
+
+class FinancialFactKernelReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    fact_count: int = 0
+    issue_count: int = 0
+    critical_issues: int = 0
+    facts: list[FinancialFact] = Field(default_factory=list)
+    issues: list[FinancialFactIssue] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
 
 
