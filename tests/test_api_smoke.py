@@ -38,12 +38,15 @@ def test_provider_usage_and_cache_stats_endpoints() -> None:
 
     usage = client.get("/api/portfolio/provider-usage")
     cache_stats = client.get("/api/provider-cache/stats")
+    replay_stats = client.get("/api/provider-replay/stats")
 
     assert usage.status_code == 200
     assert usage.json()["call_count"] == 1
     assert usage.json()["total_tokens"] == 15
     assert cache_stats.status_code == 200
     assert cache_stats.json()["backend"] == "off"
+    assert replay_stats.status_code == 200
+    assert replay_stats.json()["backend"] == "off"
 
 
 def drain_jobs(client: ApiHarness, max_jobs: int | None = None) -> int:

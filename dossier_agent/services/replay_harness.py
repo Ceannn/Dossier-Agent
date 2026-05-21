@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from dossier_agent.models import ReplayHarnessReport, RunState
+from dossier_agent.models import ProviderReplayStats, ReplayHarnessReport, RunState
 from dossier_agent.services.flight_recorder import build_flight_recorder_report
 
 
-def build_replay_harness_report(state: RunState, expected_fingerprint: str | None = None) -> ReplayHarnessReport:
+def build_replay_harness_report(
+    state: RunState,
+    expected_fingerprint: str | None = None,
+    provider_replay_stats: ProviderReplayStats | None = None,
+) -> ReplayHarnessReport:
     recorder = build_flight_recorder_report(state)
     mismatches: list[str] = []
     if expected_fingerprint and expected_fingerprint != recorder.replay_fingerprint:
@@ -18,10 +22,13 @@ def build_replay_harness_report(state: RunState, expected_fingerprint: str | Non
             mismatches.append(f"{step.step_id} is missing output hash.")
     deterministic_possible = all(step.input_hash and step.output_hash for step in recorder.steps)
     if state.provider_mode not in {"fake", "deterministic", "FakeLLMClient"}:
-        deterministic_possible = False
-        mismatches.append(
-            "Provider responses were not persisted for full deterministic replay; current report verifies state hashes only."
-        )
+        if provider_replay_stats and provider_replay_stats.mode == "replay" and provider_replay_stats.entries:
+            deterministic_possible = True
+        else:
+            deterministic_possible = False
+            mismatches.append(
+                "Provider responses were not persisted for full deterministic replay; current report verifies state hashes only."
+            )
     return ReplayHarnessReport(
         run_id=state.run_id,
         replay_fingerprint=recorder.replay_fingerprint,
@@ -33,6 +40,7 @@ def build_replay_harness_report(state: RunState, expected_fingerprint: str | Non
             "final_status": state.status,
             "provider_mode": state.provider_mode,
             "provider_model": state.provider_model,
+            "provider_replay": provider_replay_stats.model_dump(mode="json") if provider_replay_stats else None,
             "fallback_step_count": recorder.summary.get("fallback_step_count", 0),
             "cited_evidence_count": recorder.summary.get("cited_evidence_count", 0),
         },

@@ -231,6 +231,21 @@ CREATE TABLE IF NOT EXISTS provider_call_records (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS provider_replay_records (
+    request_hash TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    provider_profile TEXT NOT NULL DEFAULT '',
+    reasoning_effort TEXT NOT NULL DEFAULT '',
+    response_text TEXT NOT NULL,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    total_tokens INTEGER,
+    estimated_cost_usd DOUBLE PRECISION,
+    hit_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_hit_at TIMESTAMPTZ
+);
+
 CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status);
 CREATE INDEX IF NOT EXISTS idx_runs_review_stage ON runs(review_stage, updated_at);
 CREATE INDEX IF NOT EXISTS idx_runs_priority_due ON runs(priority, due_at);
@@ -252,3 +267,4 @@ CREATE INDEX IF NOT EXISTS idx_interview_demo_bundles_generated_by ON interview_
 CREATE INDEX IF NOT EXISTS idx_provider_cache_last_hit ON provider_cache_entries(last_hit_at);
 CREATE INDEX IF NOT EXISTS idx_provider_call_records_run_id ON provider_call_records(run_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_provider_call_records_grouping ON provider_call_records(model, stage, cache_status);
+CREATE INDEX IF NOT EXISTS idx_provider_replay_last_hit ON provider_replay_records(last_hit_at);

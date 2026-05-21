@@ -39,6 +39,7 @@ AlignmentLabel = Literal["fully_supported", "partially_supported", "not_supporte
 SupportLabel = Literal["strong", "partial", "weak", "unsupported"]
 ProviderCacheStatus = Literal["hit", "miss", "bypass", "expired"]
 ProviderCallStatus = Literal["success", "error"]
+ProviderReplayMode = Literal["off", "record", "replay"]
 EvalType = Literal["p1_alignment", "p1_source_reliability", "p1_temporal_consistency", "p1_support_matrix"]
 RetrievalMode = Literal["fake", "embedding"]
 EvidenceGraphNodeType = Literal["source", "chunk", "extraction", "evidence", "conflict", "section", "citation"]
@@ -344,6 +345,30 @@ class ProviderUsageSummary(BaseModel):
     by_model: dict[str, dict[str, Any]] = Field(default_factory=dict)
     by_stage: dict[str, dict[str, Any]] = Field(default_factory=dict)
     by_cache_status: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class ProviderReplayRecord(BaseModel):
+    request_hash: str
+    model: str
+    provider_profile: str = ""
+    reasoning_effort: str = ""
+    response_text: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    total_tokens: int | None = None
+    estimated_cost_usd: float | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ProviderReplayStats(BaseModel):
+    backend: str
+    mode: ProviderReplayMode = "off"
+    entries: int = 0
+    hits: int = 0
+    misses: int = 0
+    hit_rate: float = 0.0
+    last_hit_at: datetime | None = None
+    last_recorded_at: datetime | None = None
 
 
 class FlightRecorderStep(BaseModel):

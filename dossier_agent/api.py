@@ -45,6 +45,7 @@ from dossier_agent.models import (
     PolicyCheckReport,
     PromptEvalSuiteRecord,
     ProviderCacheStats,
+    ProviderReplayStats,
     ProviderUsageSummary,
     ProviderBenchmarkDiffRow,
     ProviderBenchmarkRow,
@@ -104,6 +105,7 @@ from dossier_agent.services.llm import OpenAIClient
 from dossier_agent.services.diagnostics import summarize_trace
 from dossier_agent.services.data_sources import default_data_source_registry
 from dossier_agent.services.provider_cache import build_provider_cache_store, load_pricing_config
+from dossier_agent.services.provider_replay import build_provider_replay_store
 from dossier_agent.services.provider_usage import summarize_provider_usage
 from dossier_agent.services.red_team_harness import run_red_team_harness
 from dossier_agent.services.replay_harness import build_replay_harness_report
@@ -1287,6 +1289,8 @@ def create_app(
                 response_cache_max_items=resolved_settings.openai_response_cache_max_items,
                 cache_store=build_provider_cache_store(resolved_settings),
                 pricing=load_pricing_config(resolved_settings.openai_provider_pricing_json),
+                replay_store=build_provider_replay_store(resolved_settings),
+                provider_replay_mode=resolved_settings.openai_provider_replay_mode,
             )
         workflow = WorkflowService(
             repo=repo,
@@ -2143,7 +2147,13 @@ def create_app(
     @app.get("/api/runs/{run_id}/replay-harness", response_model=ReplayHarnessReport)
     async def get_replay_harness(run_id: str, expected_fingerprint: str | None = None) -> ReplayHarnessReport:
         state = app.state.workflow.get_run(run_id)
-        return build_replay_harness_report(state, expected_fingerprint=expected_fingerprint)
+        llm = app.state.workflow.llm
+        replay_stats = llm.replay_stats() if hasattr(llm, "replay_stats") else None
+        return build_replay_harness_report(
+            state,
+            expected_fingerprint=expected_fingerprint,
+            provider_replay_stats=replay_stats,
+        )
 
     @app.get("/api/runs/{run_id}/memo-integrity-gate", response_model=MemoIntegrityGateReport)
     async def get_memo_integrity_gate(run_id: str) -> MemoIntegrityGateReport:
@@ -2179,6 +2189,13 @@ def create_app(
         if hasattr(llm, "cache_stats"):
             return llm.cache_stats()
         return ProviderCacheStats(backend="off")
+
+    @app.get("/api/provider-replay/stats", response_model=ProviderReplayStats)
+    async def get_provider_replay_stats() -> ProviderReplayStats:
+        llm = app.state.workflow.llm
+        if hasattr(llm, "replay_stats"):
+            return llm.replay_stats()
+        return ProviderReplayStats(backend="off", mode="off")
 
     @app.get("/api/runs/{run_id}/retrieval-report", response_model=RetrievalReport)
     async def get_run_retrieval_report(run_id: str) -> RetrievalReport:

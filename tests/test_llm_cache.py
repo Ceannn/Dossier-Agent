@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from dossier_agent.services.llm import OpenAIClient
 from dossier_agent.services.provider_cache import SQLiteProviderCacheStore
+from dossier_agent.services.provider_replay import SQLiteProviderReplayStore
 
 
 def test_openai_client_caches_identical_chat_requests(monkeypatch) -> None:
@@ -177,3 +178,84 @@ def test_provider_call_record_leaves_cost_empty_without_usage(monkeypatch) -> No
     assert record.completion_tokens is None
     assert record.total_tokens is None
     assert record.estimated_cost_usd is None
+
+
+def test_provider_replay_records_response_and_replays_without_provider(monkeypatch, tmp_path) -> None:
+    calls = {"count": 0}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            calls["count"] += 1
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=f"recorded-{calls['count']}"))],
+                usage=SimpleNamespace(prompt_tokens=11, completion_tokens=7, total_tokens=18),
+            )
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs) -> None:
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    replay_path = tmp_path / "provider_replay.sqlite3"
+    recorder = OpenAIClient(
+        api_key="test",
+        model="gpt-test",
+        response_cache_max_items=0,
+        replay_store=SQLiteProviderReplayStore(str(replay_path)),
+        provider_replay_mode="record",
+    )
+    assert recorder._chat("system", "user") == "recorded-1"
+
+    class FailingCompletions:
+        def create(self, **kwargs):  # pragma: no cover - should not be called
+            raise AssertionError("provider should not be called in replay mode")
+
+    class FailingOpenAI:
+        def __init__(self, **kwargs) -> None:
+            self.chat = SimpleNamespace(completions=FailingCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FailingOpenAI))
+    replay = OpenAIClient(
+        api_key="test",
+        model="gpt-test",
+        response_cache_max_items=0,
+        replay_store=SQLiteProviderReplayStore(str(replay_path)),
+        provider_replay_mode="replay",
+    )
+    assert replay._chat("system", "user") == "recorded-1"
+    record = replay.pop_provider_call_record()
+    assert record.cache_status == "hit"
+    assert record.prompt_tokens == 11
+    assert calls["count"] == 1
+
+
+def test_provider_replay_miss_raises_before_provider_call(monkeypatch, tmp_path) -> None:
+    calls = {"count": 0}
+
+    class FakeCompletions:
+        def create(self, **kwargs):  # pragma: no cover - should not be called
+            calls["count"] += 1
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="unexpected"))])
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs) -> None:
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+    replay = OpenAIClient(
+        api_key="test",
+        model="gpt-test",
+        response_cache_max_items=0,
+        replay_store=SQLiteProviderReplayStore(str(tmp_path / "provider_replay.sqlite3")),
+        provider_replay_mode="replay",
+    )
+
+    try:
+        replay._chat("system", "missing")
+    except RuntimeError as exc:
+        assert "Provider replay miss" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected replay miss")
+    record = replay.pop_provider_call_record()
+    assert record.status == "error"
+    assert calls["count"] == 0

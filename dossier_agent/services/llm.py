@@ -8,8 +8,9 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Any, Protocol
 
-from dossier_agent.models import AlignmentCheck, EvidenceItem, ProviderCallRecord, SubQuestion
+from dossier_agent.models import AlignmentCheck, EvidenceItem, ProviderCallRecord, ProviderReplayRecord, SubQuestion
 from dossier_agent.services.provider_cache import ProviderCacheStore, estimate_cost_usd
+from dossier_agent.services.provider_replay import ProviderReplayStore
 
 
 class LLMClient(Protocol):
@@ -69,6 +70,8 @@ class OpenAIClient:
         response_cache_max_items: int = 512,
         cache_store: ProviderCacheStore | None = None,
         pricing: dict[str, dict[str, float]] | None = None,
+        replay_store: ProviderReplayStore | None = None,
+        provider_replay_mode: str = "off",
     ) -> None:
         if not api_key:
             raise ValueError("OPENAI_API_KEY is required for OpenAIClient.")
@@ -91,6 +94,8 @@ class OpenAIClient:
         self._provider_records_lock = Lock()
         self.cache_store = cache_store
         self.pricing = pricing or {}
+        self.replay_store = replay_store
+        self.provider_replay_mode = provider_replay_mode.lower().strip()
         self.provider_mode = "openai-compatible"
         self.provider_model = model
 
@@ -107,6 +112,9 @@ class OpenAIClient:
             ensure_ascii=False,
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _provider_request_hash(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None) -> str:
+        return self._cache_key(system_prompt, user_prompt, reasoning_effort)
 
     def _get_cached_response(self, cache_key: str) -> str | None:
         if self.cache_store is not None:
@@ -151,6 +159,15 @@ class OpenAIClient:
 
         return ProviderCacheStats(backend="memory", entries=len(self._response_cache))
 
+    def replay_stats(self):
+        from dossier_agent.models import ProviderReplayStats
+
+        if self.replay_store is None:
+            return ProviderReplayStats(backend="off", mode="off")
+        stats = self.replay_store.stats()
+        stats.mode = self.provider_replay_mode if self.provider_replay_mode in {"off", "record", "replay"} else "off"  # type: ignore[assignment]
+        return stats
+
     def _usage_tokens(self, usage: Any) -> tuple[int | None, int | None, int | None]:
         if usage is None:
             return None, None, None
@@ -166,7 +183,35 @@ class OpenAIClient:
     def _chat(self, system_prompt: str, user_prompt: str, reasoning_effort: str | None = None) -> str:
         effective_reasoning_effort = reasoning_effort or self.reasoning_effort
         cache_key = self._cache_key(system_prompt, user_prompt, effective_reasoning_effort)
+        request_hash = self._provider_request_hash(system_prompt, user_prompt, effective_reasoning_effort)
         started = time.perf_counter()
+        if self.provider_replay_mode == "replay":
+            replay_record = self.replay_store.get(request_hash) if self.replay_store is not None else None
+            if replay_record is None:
+                self._record_provider_call(
+                    ProviderCallRecord(
+                        model=self.model,
+                        cache_status="bypass",
+                        duration_ms=(time.perf_counter() - started) * 1000,
+                        status="error",
+                        error=f"Provider replay miss for request_hash={request_hash}",
+                    )
+                )
+                raise RuntimeError(f"Provider replay miss for request_hash={request_hash}")
+            self._record_provider_call(
+                ProviderCallRecord(
+                    model=self.model,
+                    cache_status="hit",
+                    duration_ms=(time.perf_counter() - started) * 1000,
+                    prompt_tokens=replay_record.prompt_tokens,
+                    completion_tokens=replay_record.completion_tokens,
+                    total_tokens=replay_record.total_tokens,
+                    estimated_cost_usd=replay_record.estimated_cost_usd,
+                    status="success",
+                )
+            )
+            return replay_record.response_text
+
         cached = self._get_cached_response(cache_key)
         if cached is not None:
             self._record_provider_call(
@@ -197,6 +242,26 @@ class OpenAIClient:
                 content = response.choices[0].message.content or ""
                 self._store_cached_response(cache_key, content)
                 prompt_tokens, completion_tokens, total_tokens = self._usage_tokens(getattr(response, "usage", None))
+                estimated_cost = estimate_cost_usd(
+                    self.pricing,
+                    self.model,
+                    prompt_tokens,
+                    completion_tokens,
+                )
+                if self.provider_replay_mode == "record" and self.replay_store is not None:
+                    self.replay_store.record(
+                        ProviderReplayRecord(
+                            request_hash=request_hash,
+                            model=self.model,
+                            provider_profile=self.provider_profile,
+                            reasoning_effort=effective_reasoning_effort or "",
+                            response_text=content,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            total_tokens=total_tokens,
+                            estimated_cost_usd=estimated_cost,
+                        )
+                    )
                 self._record_provider_call(
                     ProviderCallRecord(
                         model=self.model,
@@ -205,12 +270,7 @@ class OpenAIClient:
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
                         total_tokens=total_tokens,
-                        estimated_cost_usd=estimate_cost_usd(
-                            self.pricing,
-                            self.model,
-                            prompt_tokens,
-                            completion_tokens,
-                        ),
+                        estimated_cost_usd=estimated_cost,
                         status="success",
                     )
                 )

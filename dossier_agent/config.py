@@ -30,6 +30,8 @@ class Settings:
     openai_response_cache_path: str = os.getenv("OPENAI_RESPONSE_CACHE_PATH", ".dossier/provider_cache.sqlite3")
     openai_response_cache_ttl_hours: float = float(os.getenv("OPENAI_RESPONSE_CACHE_TTL_HOURS", "168"))
     openai_provider_pricing_json: str | None = os.getenv("OPENAI_PROVIDER_PRICING_JSON") or None
+    openai_provider_replay_mode: str = os.getenv("OPENAI_PROVIDER_REPLAY_MODE", "record")
+    openai_provider_replay_path: str = os.getenv("OPENAI_PROVIDER_REPLAY_PATH", ".dossier/provider_replay.sqlite3")
     provider_profile: str = os.getenv("DOSSIER_PROVIDER_PROFILE", "balanced")
     conflict_judge_workers: int = int(os.getenv("DOSSIER_CONFLICT_JUDGE_WORKERS", "4"))
     retrieval_mode: str = os.getenv("DOSSIER_RETRIEVAL_MODE", "fake")

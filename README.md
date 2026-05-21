@@ -57,6 +57,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/runs/{id}/provider-usage` 查看单 run provider call、cache hit、token 和 estimated cost 汇总
 - `GET /api/portfolio/provider-usage` 查看 portfolio provider usage 聚合
 - `GET /api/provider-cache/stats` 查看 provider cache backend 与命中统计
+- `GET /api/provider-replay/stats` 查看 Persistent Provider Replay 记录与命中统计
 - `POST /api/data-sources/preview` 预览行业数据源 adapter 输出，不创建 run
 - `GET /api/runs/{id}/diagnostics` 查看 LLM trace / fallback diagnostics
 - `GET /api/runs/{id}/retrieval-report` 查看 hybrid retrieval / RAG 召回报告
@@ -186,6 +187,8 @@ OPENAI_TIMEOUT_SECONDS=20
 OPENAI_MAX_RETRIES=1
 OPENAI_RETRY_BACKOFF_SECONDS=0.75
 DOSSIER_PROVIDER_PROFILE=balanced
+OPENAI_PROVIDER_REPLAY_MODE=record
+OPENAI_PROVIDER_REPLAY_PATH=.dossier/provider_replay.sqlite3
 ```
 
 开发和测试时建议保留：
@@ -201,6 +204,8 @@ DOSSIER_LLM_MODE=openai-compatible
 ```
 
 如果你就是直接用 OpenAI，`OPENAI_BASE_URL` 可以留空；如果你用兼容 OpenAI 协议的第三方服务，保留环境变量名 `OPENAI_API_KEY` 即可，它只是代码里的统一命名，不要求这一定是 OpenAI 官方签发的 key。
+
+`OPENAI_PROVIDER_REPLAY_MODE=record` 会按 request hash 持久化 provider response，不保存 raw prompt；需要事故复盘或确定性回放时切到 `replay`，系统会按 request hash 回放历史 response，miss 时直接失败而不是打真实 provider。
 
 ## 初始化数据库
 
