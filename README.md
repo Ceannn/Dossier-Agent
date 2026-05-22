@@ -117,7 +117,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - 仍然保留 `EvidenceItem`、`ConflictPair`、`ReviewDecision`、`MemoArtifact` 等核心对象。
 - 不做 LangGraph interrupt/checkpoint，改为把完整 `RunState` 存进 PostgreSQL 的 `runs.state_json`。
 - 不做 open web research；source ingestion 只读取用户显式提供的 text、url、pdf。
-- 不做外部 vector database；当前 retrieval 是本地 hybrid scorer，真实 embedding 作为后续可选 provider。
+- 主 workflow 不依赖外部 vector database；当前 retrieval 是本地 hybrid scorer。另有 `scripts/run_vector_db_demo.py` 演示 Vector DB 设计能力，生产建议替换为 pgvector。
 - `MemoOutline` 先走确定性生成，避免为首切片引入额外 prompt 链。
 
 ## 省钱模式
@@ -127,6 +127,14 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - 只有你显式把 `DOSSIER_LLM_MODE` 改成非 `fake` 时，后端才会使用你配置的 OpenAI-compatible provider。
 - 默认 `DOSSIER_RETRIEVAL_MODE=fake`，hybrid retrieval 不调用外部 embedding API。
 - `/healthz` 会返回当前 `llm_mode`，方便确认现在是不是省钱模式。
+
+本地 Vector DB demo：
+
+```bash
+python scripts/run_vector_db_demo.py --json-out /tmp/dossier_vector_demo.json
+```
+
+这个 demo 用 SQLite 存向量、确定性 hash embedding 做可复现检索，展示 metadata filter、tenant isolation、stale vector detection、delete/privacy 和 citation lineage。生产环境建议把同一接口换成 pgvector。
 
 ## 目录
 
@@ -558,4 +566,4 @@ DOSSIER_LLM_MODE=openai-compatible python scripts/smoke_real_provider.py
 - PDF export
 - 更完整的 P2 gold set
 - outline 编辑
-- 外部 vector database / production embedding index
+- production-grade pgvector index / embedding provider
