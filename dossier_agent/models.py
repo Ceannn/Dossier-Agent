@@ -656,6 +656,47 @@ class QueueReclaimReport(BaseModel):
     summary: dict[str, Any] = Field(default_factory=dict)
 
 
+class VectorChunkInput(BaseModel):
+    tenant_id: str
+    chunk_id: str
+    source_id: str
+    source_uri: str
+    text: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class VectorSearchRequest(BaseModel):
+    tenant_id: str
+    query_text: str
+    top_k: int = Field(default=5, ge=1, le=50)
+    metadata_filter: dict[str, Any] = Field(default_factory=dict)
+
+
+class VectorSearchHit(BaseModel):
+    chunk_id: str
+    tenant_id: str
+    source_id: str
+    source_uri: str
+    text: str
+    score: float
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    source_chunk_id: str
+
+
+class VectorSearchResponse(BaseModel):
+    backend: str
+    embedding_model: str
+    hits: list[VectorSearchHit] = Field(default_factory=list)
+
+
+class VectorStoreStats(BaseModel):
+    backend: str
+    embedding_model: str
+    chunk_count: int = 0
+    tenant_count: int = 0
+    source_count: int = 0
+
+
 class FailureInjectionResult(BaseModel):
     profile: str
     passed: bool

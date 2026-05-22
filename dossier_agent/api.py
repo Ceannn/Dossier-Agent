@@ -78,6 +78,10 @@ from dossier_agent.models import (
     WeeklyOpsReport,
     TemporalEvalResult,
     utcnow,
+    VectorChunkInput,
+    VectorSearchRequest,
+    VectorSearchResponse,
+    VectorStoreStats,
 )
 from dossier_agent.repository import PostgresRunRepository
 from dossier_agent.services.agent_contracts import build_agent_contract_report, run_agent_contract_harness
@@ -137,6 +141,7 @@ from dossier_agent.services.reporting import (
 )
 from dossier_agent.services.review import apply_review_actions, build_review_payload, unresolved_conflicts, validate_review_actions
 from dossier_agent.services.support import build_claim_support_matrix
+from dossier_agent.services.vector_store import build_vector_store
 from dossier_agent.worker import RunWorker
 from dossier_agent.workflow import WorkflowService
 
@@ -164,6 +169,25 @@ class FlagshipRiskDossierRequest(BaseModel):
     priority: TaskPriority = "high"
     news_limit: int = Field(default=8, ge=1, le=20)
     risk_limit: int = Field(default=8, ge=1, le=20)
+
+
+class VectorDeleteRequest(BaseModel):
+    tenant_id: str
+    source_id: str | None = None
+
+
+class VectorDeleteResponse(BaseModel):
+    deleted: int
+
+
+class VectorStaleRequest(BaseModel):
+    tenant_id: str
+    source_id: str
+    current_text_by_chunk: dict[str, str] = Field(default_factory=dict)
+
+
+class VectorStaleResponse(BaseModel):
+    stale_chunk_ids: list[str] = Field(default_factory=list)
 
 
 class FlagshipCompanyIdentityResponse(BaseModel):
@@ -1315,6 +1339,7 @@ def create_app(
         lease_timeout_seconds=resolved_settings.queue_lease_timeout_seconds,
         max_attempts=resolved_settings.queue_max_attempts,
     )
+    app.state.vector_store = build_vector_store(resolved_settings)
     app.state.settings = resolved_settings
 
     @app.get("/healthz")
@@ -1431,6 +1456,41 @@ def create_app(
             return default_data_source_registry().preview(config)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/vector-store/upsert", response_model=dict[str, int])
+    async def vector_store_upsert(chunks: list[VectorChunkInput]) -> dict[str, int]:
+        return {"upserted": app.state.vector_store.upsert(chunks)}
+
+    @app.post("/api/vector-store/query", response_model=VectorSearchResponse)
+    async def vector_store_query(req: VectorSearchRequest) -> VectorSearchResponse:
+        return app.state.vector_store.query(
+            tenant_id=req.tenant_id,
+            query_text=req.query_text,
+            top_k=req.top_k,
+            metadata_filter=req.metadata_filter,
+        )
+
+    @app.post("/api/vector-store/delete", response_model=VectorDeleteResponse)
+    async def vector_store_delete(req: VectorDeleteRequest) -> VectorDeleteResponse:
+        if req.source_id:
+            deleted = app.state.vector_store.delete_by_source(req.tenant_id, req.source_id)
+        else:
+            deleted = app.state.vector_store.delete_by_tenant(req.tenant_id)
+        return VectorDeleteResponse(deleted=deleted)
+
+    @app.post("/api/vector-store/stale", response_model=VectorStaleResponse)
+    async def vector_store_stale(req: VectorStaleRequest) -> VectorStaleResponse:
+        return VectorStaleResponse(
+            stale_chunk_ids=app.state.vector_store.stale_chunks(
+                tenant_id=req.tenant_id,
+                source_id=req.source_id,
+                current_text_by_chunk=req.current_text_by_chunk,
+            )
+        )
+
+    @app.get("/api/vector-store/stats", response_model=VectorStoreStats)
+    async def vector_store_stats() -> VectorStoreStats:
+        return app.state.vector_store.stats()
 
     @app.post("/api/flagship/risk-dossier", response_model=FlagshipRiskDossierResponse)
     async def create_flagship_risk_dossier(

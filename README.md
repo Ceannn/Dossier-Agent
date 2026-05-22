@@ -117,7 +117,7 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - 仍然保留 `EvidenceItem`、`ConflictPair`、`ReviewDecision`、`MemoArtifact` 等核心对象。
 - 不做 LangGraph interrupt/checkpoint，改为把完整 `RunState` 存进 PostgreSQL 的 `runs.state_json`。
 - 不做 open web research；source ingestion 只读取用户显式提供的 text、url、pdf。
-- 主 workflow 不依赖外部 vector database；当前 retrieval 是本地 hybrid scorer。另有 `scripts/run_vector_db_demo.py` 演示 Vector DB 设计能力，生产建议替换为 pgvector。
+- 主 workflow 不强依赖外部 vector database；当前 retrieval 默认是本地 hybrid scorer。项目内置可选 SQLite Vector Store，生产建议替换为 pgvector。
 - `MemoOutline` 先走确定性生成，避免为首切片引入额外 prompt 链。
 
 ## 省钱模式
@@ -128,13 +128,21 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - 默认 `DOSSIER_RETRIEVAL_MODE=fake`，hybrid retrieval 不调用外部 embedding API。
 - `/healthz` 会返回当前 `llm_mode`，方便确认现在是不是省钱模式。
 
-本地 Vector DB demo：
+本地 Vector Store：
 
 ```bash
 python scripts/run_vector_db_demo.py --json-out /tmp/dossier_vector_demo.json
 ```
 
-这个 demo 用 SQLite 存向量、确定性 hash embedding 做可复现检索，展示 metadata filter、tenant isolation、stale vector detection、delete/privacy 和 citation lineage。生产环境建议把同一接口换成 pgvector。
+它用 SQLite 存向量、确定性 hash embedding 做可复现检索，支持 metadata filter、tenant isolation、stale vector detection、delete/privacy 和 citation lineage。API 包括：
+
+- `POST /api/vector-store/upsert`
+- `POST /api/vector-store/query`
+- `POST /api/vector-store/delete`
+- `POST /api/vector-store/stale`
+- `GET /api/vector-store/stats`
+
+生产环境建议把同一接口换成 pgvector，并保留 tenant/source metadata filter 与删除语义。
 
 ## 目录
 

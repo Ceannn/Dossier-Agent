@@ -40,6 +40,9 @@ class Settings:
     max_active_jobs: int = int(os.getenv("DOSSIER_MAX_ACTIVE_JOBS", "4"))
     queue_lease_timeout_seconds: int = int(os.getenv("DOSSIER_QUEUE_LEASE_TIMEOUT_SECONDS", "900"))
     queue_max_attempts: int = int(os.getenv("DOSSIER_QUEUE_MAX_ATTEMPTS", "3"))
+    vector_store_backend: str = os.getenv("DOSSIER_VECTOR_STORE_BACKEND", "sqlite")
+    vector_store_path: str = os.getenv("DOSSIER_VECTOR_STORE_PATH", ".dossier/vector_store.sqlite3")
+    vector_embedding_model: str = os.getenv("DOSSIER_VECTOR_EMBEDDING_MODEL", "deterministic-hash-embedding")
     api_host: str = os.getenv("API_HOST", "127.0.0.1")
     api_port: int = int(os.getenv("API_PORT", "8000"))
 
