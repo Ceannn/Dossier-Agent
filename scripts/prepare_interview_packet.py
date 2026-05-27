@@ -66,7 +66,7 @@ def _summary_markdown(records: list[dict], output_dir: Path) -> str:
             "2. Show the Flight Recorder replay fingerprint and step hashes.",
             "3. Show Confidence Budget: completed output can still be blocked.",
             "4. Show `resilience_chaos.json` and `realistic_stress.json`.",
-            "5. Open `system_design.md` for Mermaid architecture diagrams.",
+            "5. Walk through the README architecture sections and generated reports.",
         ]
     ).strip() + "\n"
 
@@ -113,9 +113,6 @@ def main() -> None:
             ),
         ]
     )
-    _copy_if_exists(ROOT / "docs" / "demo_scenarios.md", output_dir / "demo_scenarios.md")
-    _copy_if_exists(ROOT / "docs" / "system_design.md", output_dir / "system_design.md")
-
     summary = {
         "passed": all(record["returncode"] == 0 for record in records),
         "records": records,

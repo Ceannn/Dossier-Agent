@@ -51,7 +51,7 @@ def test_privacy_guard_detects_and_redacts_secrets() -> None:
             SourceInput(
                 type="text",
                 label="Sensitive source",
-                content="Contact analyst@example.com. Secret key sk_1234567890abcdef1234567890abcdef should not persist.",
+                content="Contact analyst@example.com. Secret key token_1234567890abcdef1234567890abcdef should not persist.",
             )
         ],
     )

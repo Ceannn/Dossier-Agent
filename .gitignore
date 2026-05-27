@@ -9,6 +9,7 @@ __pycache__/
 .mypy_cache/
 .dossier/
 runs/
+docs/
 
 *.egg-info/
 build/

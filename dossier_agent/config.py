@@ -11,9 +11,7 @@ load_dotenv()
 
 @dataclass(slots=True)
 class Settings:
-    database_url: str = os.getenv(
-        "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/dossier_agent"
-    )
+    database_url: str = os.getenv("DATABASE_URL", "postgresql://localhost/dossier_agent")
     llm_mode: str = os.getenv("DOSSIER_LLM_MODE", "fake")
     openai_api_key: str | None = os.getenv("OPENAI_API_KEY")
     openai_base_url: str | None = os.getenv("OPENAI_BASE_URL")

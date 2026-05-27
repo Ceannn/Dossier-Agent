@@ -1,6 +1,6 @@
 # Dossier Agent v0.1 MVP
 
-Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切片严格遵守 [`docs/architecture.md`](/home/ceann/projects/python/Dossier-Agent/docs/architecture.md) 的产品边界，但在实现上做了两点收敛：工作流先用显式 Python 状态机而不是 LangGraph；source ingestion 只支持用户显式提供的 `text`、`url`、`pdf`，不扩展成开放式 web research。
+Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切片围绕可审计、可回放、可评测的金融研究 workflow 展开；source ingestion 只支持用户显式提供的 `text`、`url`、`pdf`，不扩展成开放式 web research。
 
 当前切片覆盖：
 
@@ -204,7 +204,7 @@ frontend/app.py
 
 - `conda` 环境：`ml`
 - Python: `3.11+`，当前已验证 `ml` 环境是 `3.12`
-- PostgreSQL: 需要显式 TCP 连接串，例如 `postgresql://postgres:postgres@localhost:5432/dossier_agent`
+- PostgreSQL: 需要显式 TCP 连接串，例如 `postgresql://<user>:<password>@localhost:5432/dossier_agent`
 - 一个支持 OpenAI-compatible API 的 key
 
 ## 安装
@@ -230,7 +230,7 @@ cp .env.example .env
 最少需要设置：
 
 ```bash
-DATABASE_URL=postgresql://dossier_agent:123456@localhost:5432/dossier_agent
+DATABASE_URL=postgresql://<user>:<password>@localhost:5432/dossier_agent
 DOSSIER_LLM_MODE=fake
 OPENAI_API_KEY=your_compatible_key_here
 OPENAI_BASE_URL=https://your-provider.example.com/v1

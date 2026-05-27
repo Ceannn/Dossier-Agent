@@ -136,7 +136,7 @@ def _privacy_scenario() -> dict[str, Any]:
                 label="Vendor diligence packet",
                 content=(
                     "The target reported revenue grew 12% in 2025. Contact analyst@example.com. "
-                    "Temporary credential sk_1234567890abcdef1234567890abcdef was pasted in the appendix."
+                    "Temporary credential token_1234567890abcdef1234567890abcdef was pasted in the appendix."
                 ),
             )
         ],
