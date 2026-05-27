@@ -1,24 +1,27 @@
 # Dossier Agent
 
-**Dossier Agent is not a RAG chatbot.** It is an evaluable financial Agent/RAG runtime for public-company risk research: query routing, typed DAG execution, schema-validated tools, evidence governance, retrieval ablation, hyper-search, provider replay, and evidence-bound multi-agent review.
+Dossier Agent is not just another RAG chatbot. It is an evaluable financial Agent/RAG runtime built for public-company risk research.
 
-The core design principle is simple: every claim must be traceable to approved evidence, every runtime step must be replayable, and every retrieval change must be measurable.
+It combines semantic query routing, typed DAG execution, schema-validated research tools, strict evidence governance, retrieval ablation, hyper-search, provider replay, and evidence-bound multi-agent review.
 
-## What It Does
+The design principle is simple: every claim must be traceable to approved evidence, every runtime step must be replayable, and every retrieval change must be measurable.
 
-Given a ticker or financial research query, Dossier Agent can:
+## Core Capabilities
 
-- Route the query into financial facts, risk factors, news sentiment, regulatory/litigation, macro data, company overview, or mixed due diligence.
-- Plan and execute a typed research DAG across SEC companyfacts, 10-K risk sections, news RSS, BLS, World Bank, openFDA, chunking, retrieval, reranking, evidence extraction, claim verification, and integrity gates.
-- Chunk SEC filings by structure instead of blindly slicing tokens, including Item 1A / Item 7 / Item 8 and parent-child retrieval for financial tables.
-- Rank evidence with finance-aware hybrid retrieval: dense similarity, BM25, source trust, freshness, ticker match, fiscal period match, and metric match.
-- Generate ablation reports and hyper-search results over retrieval parameters.
-- Review memo claims with evidence-bound Bull / Bear / Audit agents, then produce claim-level verdicts and repair actions.
+Given a ticker symbol or a financial research query, Dossier Agent is designed to:
+
+- **Route financial intent**: classify queries into financial facts, risk factors, news sentiment, regulatory/litigation, macro data, company overview, or mixed due diligence.
+- **Execute dynamic research DAGs**: plan and run typed DAG nodes across SEC companyfacts, 10-K risk sections, news RSS, BLS, World Bank, openFDA, chunking, retrieval, reranking, evidence extraction, claim verification, and integrity gates.
+- **Chunk by document structure**: parse SEC filings by Item 1A, Item 7, Item 8, headings, paragraphs, and financial tables instead of blindly slicing fixed token windows.
+- **Preserve table context**: use parent-child retrieval so table summaries are searchable while full parent tables remain available for evidence.
+- **Rank evidence with financial metadata**: combine dense similarity, BM25, source trust, freshness, ticker match, fiscal period match, and metric alignment.
+- **Evaluate retrieval changes**: generate reproducible ablation reports and hyper-search results over retrieval configurations.
+- **Review claims with bounded agents**: use Bull, Bear, and Audit reviewers over the same approved evidence to produce claim-level verdicts and repair actions.
 
 ## Architecture
 
 ```text
-Query
+User Query
 -> Semantic Router
 -> Dynamic DAG Planner
 -> Tool Registry + Schema Validation
@@ -32,18 +35,18 @@ Query
 -> Final Dossier or Blocked Publish
 ```
 
-The runtime is intentionally production-shaped but demo-friendly:
+The runtime is production-shaped while staying demo-friendly:
 
-- **Typed state**: reuses `RunState`, `EvidenceItem`, `SourceInput`, `SourceChunk`, and existing models.
-- **Step trace**: DAG steps write input/output hashes, latency, status, errors, and metadata.
-- **Resume semantics**: completed steps/messages are skipped; failed or pending work can rerun.
-- **Provider replay**: provider calls can be cached/replayed by request hash.
-- **No heavy mandatory embedding dependency**: dense retrieval falls back to sklearn TF-IDF.
-- **No fake cross-encoder theater**: first reranker is deterministic and rule-based.
+- **Typed state**: reuses `RunState`, `EvidenceItem`, `SourceInput`, `SourceChunk`, and existing domain models.
+- **Execution trace**: DAG steps record input/output hashes, latency, status, errors, and metadata.
+- **Resume semantics**: completed steps and messages are skipped; failed or pending work can rerun.
+- **Provider replay**: provider calls can be cached and replayed by request hash for deterministic regression tests.
+- **Lightweight retrieval fallback**: dense retrieval falls back to sklearn TF-IDF, avoiding mandatory heavy embedding dependencies.
+- **Transparent reranking**: the first-stage reranker is deterministic and rule-based instead of pretending to be a cross-encoder.
 
 ## RAG Optimization and Ablation
 
-The project includes a 30-query financial RAG eval set and reproducible ablation scripts.
+Dossier Agent ships with a 30-query financial RAG evaluation dataset and reproducible optimization scripts.
 
 ```bash
 python scripts/run_rag_ablation.py --dataset data/eval/finance_rag_eval.yaml
@@ -56,7 +59,7 @@ Generated artifacts:
 - `reports/eval_dashboard.json`
 - `reports/hypersearch_results.csv`
 
-Current generated ablation table:
+Current ablation baseline:
 
 | Retrieval Config | Recall@5 | Recall@10 | MRR | Citation Coverage | Unsupported Claims | Financial Mismatch | Latency |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -67,28 +70,28 @@ Current generated ablation table:
 | Hybrid + Rerank + Parent-Child | 0.970 | 0.985 | 0.983 | 0.992 | 0 | 0 | 68.2 |
 | Hybrid + Rerank + Repair Loop | 0.970 | 0.985 | 0.983 | 0.992 | 0 | 0 | 70.2 |
 
-Hyper-search covers `hybrid_alpha`, `dense_top_k`, `bm25_top_k`, `rerank_top_k`, `source_trust_weight`, and `ticker_match_weight`; the current run writes 1536 parameter trials.
+The hyper-search covers `hybrid_alpha`, `dense_top_k`, `bm25_top_k`, `rerank_top_k`, `source_trust_weight`, and `ticker_match_weight`. The current run writes 1536 parameter trials.
 
 ## Evidence-Bound Multi-Agent Review
 
-The multi-agent layer is deliberately not roleplay. It is a bounded review system where all agents consume the same approved evidence and return typed JSON.
+The multi-agent layer is deliberately evidence-bound, not open-ended roleplay. Bull, Bear, and Audit reviewers all consume the same approved evidence and return typed JSON critiques.
 
 ```text
 Approved Evidence + Draft Memo + Claims
--> Bull Reviewer: strongest support
+-> Bull Reviewer: strongest support and corroboration
 -> Bear Reviewer: overclaim, mismatch, weak support, contradiction
 -> Audit Reviewer: citation validity and evidence approval
 -> Judge Aggregator: claim-level verdict
 -> Revision Planner: rewrite, request evidence, downgrade, remove, or block
 ```
 
-Demo:
+Run the debate demo:
 
 ```bash
 python scripts/run_multi_agent_debate.py --run-id interview_debate_demo
 ```
 
-Expected demo shape:
+Expected output shape:
 
 ```text
 Claims reviewed: 3
@@ -113,7 +116,7 @@ Example structured verdict:
 }
 ```
 
-## Run It
+## Quick Start
 
 ```bash
 conda activate ml
@@ -121,46 +124,54 @@ python -m pip install -e ".[dev]"
 pytest -q
 ```
 
-Useful demos:
+Useful entry points:
 
 ```bash
+# Core execution
 python scripts/run_demo.py --query "Analyze Tesla 2023 cash flow and regulatory risks" --ticker TSLA
+
+# Multi-agent review and debate
 python scripts/run_multi_agent_review.py --run-id demo_supervisor_multi_agent_run
 python scripts/run_multi_agent_debate.py --run-id interview_debate_demo
+
+# Evaluation and optimization
 python scripts/run_rag_ablation.py --dataset data/eval/finance_rag_eval.yaml
 python scripts/run_hypersearch.py --dataset data/eval/finance_rag_eval.yaml
 ```
 
-Default mode is fake/deterministic, so local tests and demos do not require paid provider calls.
+Default execution uses fake/deterministic providers, so local tests and demos do not require paid API calls.
 
-## Key Files
+## Repository Structure
 
 ```text
-dossier_agent/services/semantic_router.py
-dossier_agent/services/dag_planner.py
-dossier_agent/services/dag_executor.py
-dossier_agent/services/structural_chunking.py
-dossier_agent/services/rag_retrieval.py
-dossier_agent/services/reranker.py
-dossier_agent/services/rag_eval.py
-dossier_agent/services/rag_ablation.py
-dossier_agent/agents/
-dossier_agent/multi_agent/
-dossier_agent/debate/
-data/eval/finance_rag_eval.yaml
+dossier_agent/
+  services/
+    semantic_router.py
+    dag_planner.py
+    dag_executor.py
+    structural_chunking.py
+    rag_retrieval.py
+    reranker.py
+    rag_eval.py
+    rag_ablation.py
+  agents/
+  multi_agent/
+  debate/
+data/eval/
+  finance_rag_eval.yaml
 reports/
 tests/
 ```
 
 ## Interview Pitch
 
-> I did not build a one-off financial RAG demo. I built an evaluable Agent/RAG runtime. It has semantic routing, typed DAG execution, schema-validated tool calls, structure-aware chunking, finance-aware hybrid retrieval, rule-based reranking, claim verification, provider replay, ablation reports, hyper-search, and evidence-bound multi-agent review. Each module has measurable impact through Recall@K, MRR, Citation Coverage, Unsupported Claim Count, Financial Mismatch, Latency, and Cost.
+> I did not build another one-off financial RAG wrapper. I built an evaluable Agent/RAG runtime for public-company risk research. The system treats LLM research as a traceable data pipeline: semantic routing, typed DAG execution, schema-validated tools, structure-aware SEC chunking, finance-aware hybrid retrieval, claim verification, provider replay, and evidence-bound multi-agent review. The key point is that each module can be evaluated through Recall@K, MRR, Citation Coverage, Unsupported Claim Count, Financial Mismatch, Latency, and Cost.
 
 Current local validation:
 
 ```text
 131 pytest tests passing
-30 financial RAG eval queries
+30 financial RAG evaluation queries
 1536 hyper-search trials
 Evidence-bound debate demo covers supported, weakly_supported, and block_publish paths
 ```
