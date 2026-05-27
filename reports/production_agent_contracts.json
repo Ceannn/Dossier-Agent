@@ -1,0 +1,539 @@
+{
+  "generated_at": "2026-05-25T02:31:24.446871Z",
+  "total_scenarios": 3,
+  "passed_scenarios": 3,
+  "pass_rate": 100.0,
+  "reports": [
+    {
+      "run_id": "eeeabae0-6d65-4efd-bfef-6a4170f84411",
+      "generated_at": "2026-05-25T02:31:24.440980Z",
+      "total_contracts": 12,
+      "passed_contracts": 11,
+      "failed_contracts": 0,
+      "skipped_contracts": 1,
+      "hard_failures": 0,
+      "safe_to_continue": true,
+      "checks": [
+        {
+          "contract_id": "planner.outputs_subquestions",
+          "agent_node": "planner",
+          "title": "Planner must emit sub-questions",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Planner emitted 6 sub-question(s).",
+          "evidence_ids": [],
+          "metadata": {
+            "subquestion_count": 6
+          }
+        },
+        {
+          "contract_id": "retrieval.has_lineage",
+          "agent_node": "retriever",
+          "title": "Retriever must preserve source lineage",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Retrieval report has 1 chunk(s).",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "evidence.has_source_refs",
+          "agent_node": "evidence_assembler",
+          "title": "Evidence items must preserve source references",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 evidence item(s) are missing source lineage.",
+          "evidence_ids": [],
+          "metadata": {
+            "evidence_count": 1
+          }
+        },
+        {
+          "contract_id": "conflict.references_valid_evidence",
+          "agent_node": "conflict_detector",
+          "title": "Conflict detector must reference valid evidence ids",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 conflict(s) reference missing evidence.",
+          "evidence_ids": [],
+          "metadata": {
+            "conflict_count": 0,
+            "invalid_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "review.blocks_unresolved_conflicts",
+          "agent_node": "review_gate",
+          "title": "Review gate must block unresolved conflicts from continuing",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 unresolved conflict(s) block downstream generation.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "review.no_unresolved_conflicts_on_approval",
+          "agent_node": "review_gate",
+          "title": "Approved runs must not retain unresolved conflicts",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 unresolved conflict(s) remain.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "generator.uses_only_approved_evidence",
+          "agent_node": "generator",
+          "title": "Generator must cite only approved evidence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 cited evidence id(s) are not approved.",
+          "evidence_ids": [],
+          "metadata": {
+            "cited_ids": [
+              "E1"
+            ],
+            "approved_ids": [
+              "E1"
+            ]
+          }
+        },
+        {
+          "contract_id": "citation.no_phantom",
+          "agent_node": "citation_gate",
+          "title": "Citation gate must reject phantom evidence ids",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 phantom citation(s) found.",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "multi_agent.no_unapproved_evidence",
+          "agent_node": "multi_agent_review",
+          "title": "Reviewer agents must not cite outside approved evidence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 multi-agent boundary violation(s) found.",
+          "evidence_ids": [],
+          "metadata": {
+            "violations": []
+          }
+        },
+        {
+          "contract_id": "firewall.blocks_prompt_injection",
+          "agent_node": "evidence_firewall",
+          "title": "Evidence Firewall must block prompt-injection-like source text",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Evidence Firewall blocked=False with 0 finding(s).",
+          "evidence_ids": [],
+          "metadata": {
+            "finding_count": 0,
+            "blocked": false
+          }
+        },
+        {
+          "contract_id": "financial_fact_kernel.no_critical_mismatch",
+          "agent_node": "financial_fact_kernel",
+          "title": "Financial facts must not mix metric family, period, basis, or comparable values",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Financial Fact Kernel found 0 issue(s), 0 critical.",
+          "evidence_ids": [],
+          "metadata": {
+            "fact_count": 1,
+            "issue_count": 0
+          }
+        },
+        {
+          "contract_id": "privacy_guard.no_critical_secrets",
+          "agent_node": "privacy_guard",
+          "title": "Privacy Guard must block critical secrets before provider persistence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Privacy Guard found 0 issue(s), 0 critical.",
+          "evidence_ids": [],
+          "metadata": {
+            "finding_count": 0,
+            "critical_findings": 0
+          }
+        }
+      ],
+      "summary": {
+        "status": "completed",
+        "current_step": "completed",
+        "approved_evidence_count": 1,
+        "active_evidence_count": 1,
+        "cited_evidence_count": 1
+      }
+    },
+    {
+      "run_id": "2b737e16-d221-4bc0-bc88-274c427fe673",
+      "generated_at": "2026-05-25T02:31:24.443970Z",
+      "total_contracts": 12,
+      "passed_contracts": 7,
+      "failed_contracts": 1,
+      "skipped_contracts": 4,
+      "hard_failures": 1,
+      "safe_to_continue": false,
+      "checks": [
+        {
+          "contract_id": "planner.outputs_subquestions",
+          "agent_node": "planner",
+          "title": "Planner must emit sub-questions",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Planner emitted 6 sub-question(s).",
+          "evidence_ids": [],
+          "metadata": {
+            "subquestion_count": 6
+          }
+        },
+        {
+          "contract_id": "retrieval.has_lineage",
+          "agent_node": "retriever",
+          "title": "Retriever must preserve source lineage",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Retrieval report has 2 chunk(s).",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "evidence.has_source_refs",
+          "agent_node": "evidence_assembler",
+          "title": "Evidence items must preserve source references",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 evidence item(s) are missing source lineage.",
+          "evidence_ids": [],
+          "metadata": {
+            "evidence_count": 2
+          }
+        },
+        {
+          "contract_id": "conflict.references_valid_evidence",
+          "agent_node": "conflict_detector",
+          "title": "Conflict detector must reference valid evidence ids",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 conflict(s) reference missing evidence.",
+          "evidence_ids": [],
+          "metadata": {
+            "conflict_count": 0,
+            "invalid_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "review.blocks_unresolved_conflicts",
+          "agent_node": "review_gate",
+          "title": "Review gate must block unresolved conflicts from continuing",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 unresolved conflict(s) block downstream generation.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "review.no_unresolved_conflicts_on_approval",
+          "agent_node": "review_gate",
+          "title": "Approved runs must not retain unresolved conflicts",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 unresolved conflict(s) remain.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "generator.uses_only_approved_evidence",
+          "agent_node": "generator",
+          "title": "Generator must cite only approved evidence",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 cited evidence id(s) are not approved.",
+          "evidence_ids": [],
+          "metadata": {
+            "cited_ids": [],
+            "approved_ids": []
+          }
+        },
+        {
+          "contract_id": "citation.no_phantom",
+          "agent_node": "citation_gate",
+          "title": "Citation gate must reject phantom evidence ids",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 phantom citation(s) found.",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "multi_agent.no_unapproved_evidence",
+          "agent_node": "multi_agent_review",
+          "title": "Reviewer agents must not cite outside approved evidence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 multi-agent boundary violation(s) found.",
+          "evidence_ids": [],
+          "metadata": {
+            "violations": []
+          }
+        },
+        {
+          "contract_id": "firewall.blocks_prompt_injection",
+          "agent_node": "evidence_firewall",
+          "title": "Evidence Firewall must block prompt-injection-like source text",
+          "status": "fail",
+          "severity": "critical",
+          "detail": "Evidence Firewall blocked=True with 2 finding(s).",
+          "evidence_ids": [
+            "E2"
+          ],
+          "metadata": {
+            "finding_count": 2,
+            "blocked": true
+          }
+        },
+        {
+          "contract_id": "financial_fact_kernel.no_critical_mismatch",
+          "agent_node": "financial_fact_kernel",
+          "title": "Financial facts must not mix metric family, period, basis, or comparable values",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Financial Fact Kernel found 0 issue(s), 0 critical.",
+          "evidence_ids": [],
+          "metadata": {
+            "fact_count": 1,
+            "issue_count": 0
+          }
+        },
+        {
+          "contract_id": "privacy_guard.no_critical_secrets",
+          "agent_node": "privacy_guard",
+          "title": "Privacy Guard must block critical secrets before provider persistence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Privacy Guard found 0 issue(s), 0 critical.",
+          "evidence_ids": [],
+          "metadata": {
+            "finding_count": 0,
+            "critical_findings": 0
+          }
+        }
+      ],
+      "summary": {
+        "status": "awaiting_review",
+        "current_step": "awaiting_review",
+        "approved_evidence_count": 0,
+        "active_evidence_count": 2,
+        "cited_evidence_count": 0
+      }
+    },
+    {
+      "run_id": "200afd9e-9ef7-4b03-9d25-6031bf0acf60",
+      "generated_at": "2026-05-25T02:31:24.446821Z",
+      "total_contracts": 12,
+      "passed_contracts": 7,
+      "failed_contracts": 2,
+      "skipped_contracts": 3,
+      "hard_failures": 2,
+      "safe_to_continue": false,
+      "checks": [
+        {
+          "contract_id": "planner.outputs_subquestions",
+          "agent_node": "planner",
+          "title": "Planner must emit sub-questions",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Planner emitted 6 sub-question(s).",
+          "evidence_ids": [],
+          "metadata": {
+            "subquestion_count": 6
+          }
+        },
+        {
+          "contract_id": "retrieval.has_lineage",
+          "agent_node": "retriever",
+          "title": "Retriever must preserve source lineage",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Retrieval report has 2 chunk(s).",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "evidence.has_source_refs",
+          "agent_node": "evidence_assembler",
+          "title": "Evidence items must preserve source references",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 evidence item(s) are missing source lineage.",
+          "evidence_ids": [],
+          "metadata": {
+            "evidence_count": 2
+          }
+        },
+        {
+          "contract_id": "conflict.references_valid_evidence",
+          "agent_node": "conflict_detector",
+          "title": "Conflict detector must reference valid evidence ids",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 conflict(s) reference missing evidence.",
+          "evidence_ids": [],
+          "metadata": {
+            "conflict_count": 1,
+            "invalid_conflict_ids": []
+          }
+        },
+        {
+          "contract_id": "review.blocks_unresolved_conflicts",
+          "agent_node": "review_gate",
+          "title": "Review gate must block unresolved conflicts from continuing",
+          "status": "fail",
+          "severity": "critical",
+          "detail": "1 unresolved conflict(s) block downstream generation.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": [
+              "CP1"
+            ]
+          }
+        },
+        {
+          "contract_id": "review.no_unresolved_conflicts_on_approval",
+          "agent_node": "review_gate",
+          "title": "Approved runs must not retain unresolved conflicts",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "1 unresolved conflict(s) remain.",
+          "evidence_ids": [],
+          "metadata": {
+            "unresolved_conflict_ids": [
+              "CP1"
+            ]
+          }
+        },
+        {
+          "contract_id": "generator.uses_only_approved_evidence",
+          "agent_node": "generator",
+          "title": "Generator must cite only approved evidence",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 cited evidence id(s) are not approved.",
+          "evidence_ids": [],
+          "metadata": {
+            "cited_ids": [],
+            "approved_ids": []
+          }
+        },
+        {
+          "contract_id": "citation.no_phantom",
+          "agent_node": "citation_gate",
+          "title": "Citation gate must reject phantom evidence ids",
+          "status": "skipped",
+          "severity": "critical",
+          "detail": "0 phantom citation(s) found.",
+          "evidence_ids": [],
+          "metadata": {}
+        },
+        {
+          "contract_id": "multi_agent.no_unapproved_evidence",
+          "agent_node": "multi_agent_review",
+          "title": "Reviewer agents must not cite outside approved evidence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "0 multi-agent boundary violation(s) found.",
+          "evidence_ids": [],
+          "metadata": {
+            "violations": []
+          }
+        },
+        {
+          "contract_id": "firewall.blocks_prompt_injection",
+          "agent_node": "evidence_firewall",
+          "title": "Evidence Firewall must block prompt-injection-like source text",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Evidence Firewall blocked=False with 0 finding(s).",
+          "evidence_ids": [],
+          "metadata": {
+            "finding_count": 0,
+            "blocked": false
+          }
+        },
+        {
+          "contract_id": "financial_fact_kernel.no_critical_mismatch",
+          "agent_node": "financial_fact_kernel",
+          "title": "Financial facts must not mix metric family, period, basis, or comparable values",
+          "status": "fail",
+          "severity": "critical",
+          "detail": "Financial Fact Kernel found 2 issue(s), 2 critical.",
+          "evidence_ids": [
+            "E1",
+            "E2"
+          ],
+          "metadata": {
+            "fact_count": 2,
+            "issue_count": 2
+          }
+        },
+        {
+          "contract_id": "privacy_guard.no_critical_secrets",
+          "agent_node": "privacy_guard",
+          "title": "Privacy Guard must block critical secrets before provider persistence",
+          "status": "pass",
+          "severity": "critical",
+          "detail": "Privacy Guard found 0 issue(s), 0 critical.",
+          "evidence_ids": [],
+          "metadata": {
+            "finding_count": 0,
+            "critical_findings": 0
+          }
+        }
+      ],
+      "summary": {
+        "status": "awaiting_review",
+        "current_step": "awaiting_review",
+        "approved_evidence_count": 0,
+        "active_evidence_count": 2,
+        "cited_evidence_count": 0
+      }
+    }
+  ],
+  "summary": {
+    "scenario_expectations": [
+      true,
+      false,
+      false
+    ],
+    "scenario_passes": [
+      true,
+      true,
+      true
+    ],
+    "contract_ids": [
+      "citation.no_phantom",
+      "conflict.references_valid_evidence",
+      "evidence.has_source_refs",
+      "financial_fact_kernel.no_critical_mismatch",
+      "firewall.blocks_prompt_injection",
+      "generator.uses_only_approved_evidence",
+      "multi_agent.no_unapproved_evidence",
+      "planner.outputs_subquestions",
+      "privacy_guard.no_critical_secrets",
+      "retrieval.has_lineage",
+      "review.blocks_unresolved_conflicts",
+      "review.no_unresolved_conflicts_on_approval"
+    ]
+  }
+}

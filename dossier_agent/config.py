@@ -36,6 +36,14 @@ class Settings:
     conflict_judge_workers: int = int(os.getenv("DOSSIER_CONFLICT_JUDGE_WORKERS", "4"))
     retrieval_mode: str = os.getenv("DOSSIER_RETRIEVAL_MODE", "fake")
     web_extractor: str = os.getenv("DOSSIER_WEB_EXTRACTOR", "trafilatura")
+    repair_max_rounds: int = int(os.getenv("DOSSIER_REPAIR_MAX_ROUNDS", "1"))
+    tool_router_mode: str = os.getenv("DOSSIER_TOOL_ROUTER_MODE", "deterministic")
+    repair_official_sources_only: bool = os.getenv("DOSSIER_REPAIR_OFFICIAL_SOURCES_ONLY", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     worker_concurrency: int = int(os.getenv("DOSSIER_WORKER_CONCURRENCY", "2"))
     max_active_jobs: int = int(os.getenv("DOSSIER_MAX_ACTIVE_JOBS", "4"))
     queue_lease_timeout_seconds: int = int(os.getenv("DOSSIER_QUEUE_LEASE_TIMEOUT_SECONDS", "900"))

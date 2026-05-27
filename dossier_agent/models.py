@@ -42,6 +42,30 @@ ProviderCallStatus = Literal["success", "error"]
 ProviderReplayMode = Literal["off", "record", "replay"]
 EvalType = Literal["p1_alignment", "p1_source_reliability", "p1_temporal_consistency", "p1_support_matrix"]
 RetrievalMode = Literal["fake", "embedding"]
+RouterIntent = Literal[
+    "financial_facts",
+    "risk_factors",
+    "news_sentiment",
+    "regulatory_or_litigation",
+    "macro_data",
+    "company_overview",
+    "mixed_due_diligence",
+]
+DagNodeType = Literal[
+    "tool_call",
+    "chunk",
+    "retrieve",
+    "rerank",
+    "extract_evidence",
+    "detect_conflicts",
+    "detect_gaps",
+    "repair_loop",
+    "context_pack",
+    "verify_claims",
+    "integrity_gate",
+]
+StepLogStatus = Literal["pending", "running", "completed", "failed", "skipped"]
+RagRetrievalMode = Literal["bm25", "dense", "hybrid"]
 EvidenceGraphNodeType = Literal["source", "chunk", "extraction", "evidence", "conflict", "section", "citation"]
 EvidenceGraphEdgeType = Literal["contains", "retrieved_as", "extracted_as", "supports", "conflicts_with", "resolved_by", "cited_by"]
 EvidenceGapSeverity = Literal["info", "warning", "critical"]
@@ -75,6 +99,16 @@ FinancialBasis = Literal["gaap", "non_gaap", "adjusted", "unknown"]
 FinancialFactIssueType = Literal["metric_family_mismatch", "period_mismatch", "basis_mismatch", "direction_mismatch", "value_mismatch"]
 PrivacyFindingType = Literal["email", "phone", "ssn", "secret", "api_key", "bearer_token"]
 PrivacyScope = Literal["source", "evidence", "memo", "provider_replay"]
+ResearchDimension = Literal[
+    "business_risk",
+    "financial_health",
+    "legal_regulatory_risk",
+    "macro_exposure",
+    "recent_news",
+    "data_gaps",
+]
+ToolInvocationStatus = Literal["success", "error", "skipped"]
+ClaimVerificationStatus = Literal["supported", "partial", "unsupported"]
 ExemplarLabel = Literal[
     "attention_needed",
     "heavy_conflict_resolved",
@@ -126,6 +160,8 @@ class SubQuestion(BaseModel):
     question: str
     rationale: str
     target_sources: list[str] = Field(default_factory=list)
+    research_dimension: ResearchDimension | None = None
+    tool_hints: list[str] = Field(default_factory=list)
 
 
 class RawExtraction(BaseModel):
@@ -154,6 +190,12 @@ class EvidenceItem(BaseModel):
     claim: str
     verbatim: str
     source: SourceRef
+    source_lineage: list[str] = Field(default_factory=list)
+    review_status: Literal["pending", "approved", "rejected"] = "pending"
+    conflict_state: Literal["none", "possible_conflict", "conflicted"] = "none"
+    citation_constraints: dict[str, Any] = Field(default_factory=dict)
+    confidence: float = 0.0
+    metadata: dict[str, Any] = Field(default_factory=dict)
     sub_question_id: str
     raw_extraction_id: str
     source_chunk_id: str | None = None
@@ -720,6 +762,17 @@ class SourceChunk(BaseModel):
     location: str
     text: str
     token_count: int = 0
+    parent_id: str | None = None
+    parent_text: str | None = None
+    chunk_type: str = "paragraph"
+    section: str | None = None
+    heading_path: list[str] = Field(default_factory=list)
+    ticker: str | None = None
+    fiscal_year: int | None = None
+    fiscal_period: str | None = None
+    metric_family: str | None = None
+    published_at: str | None = None
+    trust_level: int = 50
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -744,6 +797,126 @@ class RetrievalReport(BaseModel):
     promoted_evidence_ids: list[str] = Field(default_factory=list)
     fallback_used: bool = False
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class RouterOutput(BaseModel):
+    intent: RouterIntent
+    confidence: float = 0.0
+    matched_signals: list[str] = Field(default_factory=list)
+    suggested_tools: list[str] = Field(default_factory=list)
+
+
+class DagNode(BaseModel):
+    node_id: str
+    node_type: DagNodeType
+    name: str
+    depends_on: list[str] = Field(default_factory=list)
+    tool_id: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class DagPlan(BaseModel):
+    plan_id: str = Field(default_factory=lambda: str(uuid4()))
+    run_id: str | None = None
+    query: str
+    router_output: RouterOutput
+    nodes: list[DagNode] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class StepLog(BaseModel):
+    run_id: str
+    step_id: str
+    step_name: str
+    node_type: DagNodeType
+    input_hash: str = ""
+    output_hash: str = ""
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    latency_ms: float = 0.0
+    status: StepLogStatus = "pending"
+    error: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class DagExecutionResult(BaseModel):
+    run_id: str
+    plan: DagPlan
+    step_logs: list[StepLog] = Field(default_factory=list)
+    outputs: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["completed", "failed"] = "completed"
+    error: str | None = None
+
+
+class RagRetrievalConfig(BaseModel):
+    mode: RagRetrievalMode = "hybrid"
+    top_k: int = 10
+    dense_top_k: int = 20
+    bm25_top_k: int = 20
+    alpha: float = 0.5
+    source_trust_weight: float = 0.15
+    freshness_weight: float = 0.05
+    ticker_match_weight: float = 0.1
+    period_match_weight: float = 0.1
+    metric_match_weight: float = 0.1
+    use_parent_child: bool = True
+
+
+class RagRetrievalHit(BaseModel):
+    chunk_id: str
+    text: str
+    score: float = 0.0
+    bm25_score: float = 0.0
+    dense_score: float = 0.0
+    hybrid_score: float = 0.0
+    source_trust_score: float = 0.0
+    freshness_score: float = 0.0
+    ticker_match_score: float = 0.0
+    period_match_score: float = 0.0
+    metric_match_score: float = 0.0
+    diversity_score: float = 0.0
+    rerank_score: float | None = None
+    rerank_reason: str = ""
+    parent_id: str | None = None
+    parent_text: str | None = None
+    source_uri: str = ""
+    source_type: str = "unknown"
+    section: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class RagRetrievalResult(BaseModel):
+    query: str
+    mode: RagRetrievalMode
+    hits: list[RagRetrievalHit] = Field(default_factory=list)
+    model_name: str = ""
+    latency_ms: float = 0.0
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class RagEvalQuery(BaseModel):
+    query_id: str
+    query: str
+    ticker: str | None = None
+    intent: RouterIntent
+    positive_chunk_ids: list[str] = Field(default_factory=list)
+    hard_negative_chunk_ids: list[str] = Field(default_factory=list)
+    required_source_types: list[str] = Field(default_factory=list)
+    required_metrics: list[str] = Field(default_factory=list)
+
+
+class RagEvalMetrics(BaseModel):
+    recall_at_5: float = 0.0
+    recall_at_10: float = 0.0
+    mrr: float = 0.0
+    citation_coverage: float = 0.0
+    unsupported_claim_count: int = 0
+    financial_fact_mismatch_count: int = 0
+    latency_ms: float = 0.0
+    cost: float | None = None
+    query_count: int = 0
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvidenceGraphNode(BaseModel):
@@ -788,6 +961,102 @@ class EvidenceGapReport(BaseModel):
     critical_gaps: int = 0
     warning_gaps: int = 0
     gaps: list[EvidenceGap] = Field(default_factory=list)
+
+
+class ResearchToolSpec(BaseModel):
+    tool_id: str
+    label: str
+    description: str
+    official_source: bool = False
+    requires_api_key: bool = False
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    default_for_dimensions: list[ResearchDimension] = Field(default_factory=list)
+    output_type: str = "SourceInput[]"
+
+
+class ToolInvocationRecord(BaseModel):
+    invocation_id: str = Field(default_factory=lambda: str(uuid4()))
+    tool_id: str
+    status: ToolInvocationStatus
+    duration_ms: float = 0.0
+    source_count: int = 0
+    error: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ToolExecutionInput(BaseModel):
+    tool_id: str
+    config: dict[str, Any] = Field(default_factory=dict)
+    query: str = ""
+    trust_level: int = 50
+    failure_strategy: str = "fallback"
+
+
+class ToolExecutionResult(BaseModel):
+    tool_id: str
+    status: ToolInvocationStatus
+    sources: list[SourceInput] = Field(default_factory=list)
+    invocation: ToolInvocationRecord
+    repaired: bool = False
+    repair_strategy: str | None = None
+    schema_errors: list[str] = Field(default_factory=list)
+    trust_level: int = 50
+
+
+class GapRepairAttempt(BaseModel):
+    round_index: int
+    triggered_gap_ids: list[str] = Field(default_factory=list)
+    tool_invocations: list[ToolInvocationRecord] = Field(default_factory=list)
+    added_source_count: int = 0
+    added_evidence_count: int = 0
+    remaining_critical_gaps: int = 0
+    remaining_warning_gaps: int = 0
+
+
+class ClaimVerificationRow(BaseModel):
+    claim: str
+    citation_ids: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    support_label: SupportLabel = "unsupported"
+    support_score: float = 0.0
+    status: ClaimVerificationStatus = "unsupported"
+    financial_issue_ids: list[str] = Field(default_factory=list)
+    detail: str = ""
+
+
+class ClaimVerificationReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    total_claims: int = 0
+    supported_claims: int = 0
+    partial_claims: int = 0
+    unsupported_claims: int = 0
+    financial_issue_claims: int = 0
+    blocked: bool = False
+    rows: list[ClaimVerificationRow] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class RunEvalDashboardReport(BaseModel):
+    run_id: str
+    generated_at: datetime = Field(default_factory=utcnow)
+    unsupported_claim_count: int = 0
+    citation_coverage_rate: float = 0.0
+    conflict_count: int = 0
+    unresolved_conflict_count: int = 0
+    financial_mismatch_count: int = 0
+    privacy_finding_count: int = 0
+    prompt_injection_finding_count: int = 0
+    provider_call_count: int = 0
+    provider_cache_hit_rate: float = 0.0
+    provider_total_tokens: int = 0
+    estimated_cost_usd: float | None = None
+    latency_ms: float = 0.0
+    repair_attempt_count: int = 0
+    remaining_critical_gap_count: int = 0
+    replay_fingerprint: str = ""
+    metrics: dict[str, Any] = Field(default_factory=dict)
 
 
 class PolicyCheck(BaseModel):
@@ -1385,6 +1654,9 @@ class RunState(BaseModel):
     review_decision_at: datetime | None = None
     research_plan: list[SubQuestion] = Field(default_factory=list)
     retrieval_report: RetrievalReport | None = None
+    dag_plan: DagPlan | None = None
+    dag_step_logs: list[StepLog] = Field(default_factory=list)
+    runtime_artifacts: dict[str, Any] = Field(default_factory=dict)
     graph_trace: list[GraphTraceNode] = Field(default_factory=list)
     memory_suggestions: list[MemorySuggestion] = Field(default_factory=list)
     raw_extractions: list[RawExtraction] = Field(default_factory=list)
@@ -1395,6 +1667,10 @@ class RunState(BaseModel):
     approved_evidence_ids: list[str] = Field(default_factory=list)
     section_drafts: list[SectionDraft] = Field(default_factory=list)
     llm_trace: list[LLMTraceEvent] = Field(default_factory=list)
+    tool_invocations: list[ToolInvocationRecord] = Field(default_factory=list)
+    gap_repair_attempts: list[GapRepairAttempt] = Field(default_factory=list)
+    claim_verification: ClaimVerificationReport | None = None
+    eval_dashboard: RunEvalDashboardReport | None = None
     generation_progress: GenerationProgress = Field(default_factory=GenerationProgress)
     memo_draft: str = ""
     citation_issues: list[CitationIssue] = Field(default_factory=list)

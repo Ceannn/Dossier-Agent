@@ -16,6 +16,7 @@ from dossier_agent.models import (
     BenchmarkNarrativeSummary,
     BenchmarkSnapshotRecord,
     ClaimSupportMatrix,
+    ClaimVerificationReport,
     ConfidenceBudgetReport,
     ConflictCard,
     EvidenceFirewallReport,
@@ -61,7 +62,9 @@ from dossier_agent.models import (
     ReviewDecision,
     ReviewPayload,
     RetrievalReport,
+    ResearchToolSpec,
     RunEvent,
+    RunEvalDashboardReport,
     RunJob,
     RunLifecycleSummary,
     SectionCompare,
@@ -89,7 +92,9 @@ from dossier_agent.services.benchmark_export import build_benchmark_snapshot
 from dossier_agent.services.changes import compare_digest_records, detect_ops_anomalies
 from dossier_agent.services.compare import compare_artifact_versions
 from dossier_agent.services.context_compression import build_context_compression_report
+from dossier_agent.services.claim_verifier import build_claim_verification_report
 from dossier_agent.services.digest import build_portfolio_digest
+from dossier_agent.services.eval_dashboard import build_run_eval_dashboard_report
 from dossier_agent.services.eval import (
     eval_claim_evidence_alignment,
     eval_source_reliability,
@@ -110,6 +115,9 @@ from dossier_agent.services.integrity_gate import build_memo_integrity_gate_repo
 from dossier_agent.services.interview import build_interview_demo_bundle, build_interview_packet
 from dossier_agent.services.memory import build_memory_suggestions
 from dossier_agent.services.multi_agent_review import build_multi_agent_review_report
+from dossier_agent.multi_agent.agent_runtime import AgentRuntime
+from dossier_agent.debate.debate_runtime import DebateRuntime, build_debate_input_from_state
+from dossier_agent.debate.trace import DebateTraceWriter
 from dossier_agent.services.notifications import build_notification_from_escalation, dedupe_notifications
 from dossier_agent.services.llm import OpenAIClient
 from dossier_agent.services.diagnostics import summarize_trace
@@ -755,6 +763,44 @@ class RunDiagnosticsSummaryResponse(BaseModel):
     operation_counts: dict[str, int]
 
 
+class StructuredMultiAgentReviewResponse(BaseModel):
+    run_id: str
+    claims_reviewed: int = 0
+    reviewers: list[str] = Field(default_factory=list)
+    unsupported_claims: int = 0
+    weakly_supported_claims: int = 0
+    contradicted_claims: int = 0
+    critiques: list[dict[str, Any]] = Field(default_factory=list)
+    aggregated_verdicts: list[dict[str, Any]] = Field(default_factory=list)
+    revision_plan: dict[str, Any] = Field(default_factory=dict)
+    trace_path: str = ""
+    agents: list[dict[str, Any]] = Field(default_factory=list)
+    decision_impact: str = "needs_review"
+
+
+class SupervisorDispatchResponse(BaseModel):
+    run_id: str
+    assigned_agents: list[str] = Field(default_factory=list)
+    messages_created: int = 0
+    completed: bool = False
+    intent: str = ""
+    results: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class MultiAgentDebateResponse(BaseModel):
+    run_id: str
+    claims_reviewed: int = 0
+    rounds: int = 0
+    supported: int = 0
+    weakly_supported: int = 0
+    unsupported: int = 0
+    contradicted: int = 0
+    should_block_publish: bool = False
+    should_regenerate: bool = False
+    should_request_more_evidence: bool = False
+    trace_path: str = ""
+
+
 def _serialize_job(job: RunJob | None) -> ActiveJobResponse | None:
     if job is None:
         return None
@@ -1097,6 +1143,23 @@ def _benchmark_narrative_response(summary: BenchmarkNarrativeSummary) -> Benchma
     )
 
 
+def _debate_response(output) -> MultiAgentDebateResponse:
+    counts = {label: len([verdict for verdict in output.verdicts if verdict.final_verdict == label]) for label in ["supported", "weakly_supported", "unsupported", "contradicted"]}
+    return MultiAgentDebateResponse(
+        run_id=output.run_id,
+        claims_reviewed=output.claims_reviewed,
+        rounds=len(output.rounds),
+        supported=counts["supported"],
+        weakly_supported=counts["weakly_supported"],
+        unsupported=counts["unsupported"],
+        contradicted=counts["contradicted"],
+        should_block_publish=output.should_block_publish,
+        should_regenerate=output.should_regenerate,
+        should_request_more_evidence=output.should_request_more_evidence,
+        trace_path=f"runs/{output.run_id}/multi_agent_debate.json",
+    )
+
+
 def _ops_anomaly_response(item: OpsAnomaly) -> OpsAnomalyResponse:
     return OpsAnomalyResponse(
         anomaly_id=item.anomaly_id,
@@ -1328,6 +1391,8 @@ def create_app(
             llm=llm,
             retrieval_mode=resolved_settings.retrieval_mode,
             conflict_judge_workers=resolved_settings.conflict_judge_workers,
+            repair_max_rounds=resolved_settings.repair_max_rounds,
+            repair_official_sources_only=resolved_settings.repair_official_sources_only,
         )
 
     app.state.workflow = workflow
@@ -1454,6 +1519,22 @@ def create_app(
         config["adapter"] = adapter
         try:
             return default_data_source_registry().preview(config)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/tools/registry", response_model=list[ResearchToolSpec])
+    async def get_tools_registry() -> list[ResearchToolSpec]:
+        return default_data_source_registry().tool_specs()
+
+    @app.post("/api/tools/preview", response_model=list[SourceInput])
+    async def preview_tool(req: DataSourcePreviewRequest) -> list[SourceInput]:
+        config = dict(req.model_extra or {})
+        config.update(req.config)
+        tool_id = req.adapter or config.get("tool_id") or config.get("adapter") or config.get("adapter_id")
+        if not tool_id:
+            raise HTTPException(status_code=400, detail="Tool id is required.")
+        try:
+            return default_data_source_registry().preview_tool(str(tool_id), config)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -2213,10 +2294,72 @@ def create_app(
         state = app.state.workflow.get_run(run_id)
         return build_privacy_guard_report(state)
 
-    @app.post("/api/runs/{run_id}/multi-agent-review", response_model=MultiAgentReviewReport)
-    async def run_multi_agent_review(run_id: str) -> MultiAgentReviewReport:
+    @app.post("/api/runs/{run_id}/multi-agent-review", response_model=dict[str, Any])
+    async def run_multi_agent_review(run_id: str) -> dict[str, Any]:
         state = app.state.workflow.get_run(run_id)
-        return build_multi_agent_review_report(state)
+        legacy = build_multi_agent_review_report(state)
+        runtime = AgentRuntime()
+        artifact = runtime.run_creator_critic_review(state)
+        app.state.workflow.repo.update_run(state)
+        payload = artifact.model_dump(mode="json")
+        summary = payload.get("summary", {})
+        return {
+            "run_id": run_id,
+            "claims_reviewed": summary.get("claims_reviewed", 0),
+            "reviewers": summary.get("reviewers", []),
+            "unsupported_claims": summary.get("unsupported_claims", 0),
+            "weakly_supported_claims": summary.get("weakly_supported_claims", 0),
+            "contradicted_claims": summary.get("contradicted_claims", 0),
+            "critiques": payload["critiques"],
+            "aggregated_verdicts": payload["aggregated_verdicts"],
+            "revision_plan": payload["revision_plan"],
+            "trace_path": f"runs/{run_id}/multi_agent_review.json",
+            "agents": [agent.model_dump(mode="json") for agent in legacy.agents],
+            "decision_impact": legacy.decision_impact,
+        }
+
+    @app.get("/api/runs/{run_id}/multi-agent-review", response_model=dict[str, Any])
+    async def get_multi_agent_review_detail(run_id: str) -> dict[str, Any]:
+        state = app.state.workflow.get_run(run_id)
+        payload = state.runtime_artifacts.get("multi_agent_review_v2")
+        if not payload:
+            cached = AgentRuntime().checkpoint.read_review(run_id)
+            payload = cached or {"critiques": [], "aggregated_verdicts": [], "revision_plan": {}}
+        return payload
+
+    @app.post("/api/runs/{run_id}/supervisor-dispatch", response_model=SupervisorDispatchResponse)
+    async def run_supervisor_dispatch(run_id: str) -> SupervisorDispatchResponse:
+        state = app.state.workflow.get_run(run_id)
+        runtime = AgentRuntime()
+        runtime.run_supervisor_workflow(state)
+        app.state.workflow.repo.update_run(state)
+        artifact = state.runtime_artifacts.get("supervisor_dispatch", {})
+        return SupervisorDispatchResponse(
+            run_id=run_id,
+            assigned_agents=artifact.get("assigned_agents", []),
+            messages_created=int(artifact.get("messages_created", 0)),
+            completed=bool(artifact.get("completed", False)),
+            intent=str(artifact.get("intent", "")),
+            results=artifact.get("results", []),
+        )
+
+    @app.post("/api/runs/{run_id}/multi-agent-debate", response_model=MultiAgentDebateResponse)
+    async def run_multi_agent_debate(run_id: str) -> MultiAgentDebateResponse:
+        state = app.state.workflow.get_run(run_id)
+        debate_input = build_debate_input_from_state(state, max_rounds=2)
+        output = DebateRuntime().run(debate_input)
+        state.runtime_artifacts["multi_agent_debate"] = output.model_dump(mode="json")
+        app.state.workflow.repo.update_run(state)
+        return _debate_response(output)
+
+    @app.get("/api/runs/{run_id}/multi-agent-debate", response_model=dict[str, Any])
+    async def get_multi_agent_debate(run_id: str) -> dict[str, Any]:
+        state = app.state.workflow.get_run(run_id)
+        payload = state.runtime_artifacts.get("multi_agent_debate")
+        if payload:
+            return payload
+        cached = DebateTraceWriter().read(run_id)
+        return cached.model_dump(mode="json") if cached else {"rounds": [], "verdicts": [], "revision_plan": {}}
 
     @app.get("/api/runs/{run_id}/evidence-firewall", response_model=EvidenceFirewallReport)
     async def get_evidence_firewall(run_id: str) -> EvidenceFirewallReport:
@@ -2270,6 +2413,22 @@ def create_app(
         app.state.workflow.get_run(run_id)
         records = app.state.workflow.repo.list_provider_call_records(run_id=run_id, limit=5000)
         return summarize_provider_usage(f"run:{run_id}", records)
+
+    @app.get("/api/runs/{run_id}/claim-verification", response_model=ClaimVerificationReport)
+    async def get_claim_verification(run_id: str) -> ClaimVerificationReport:
+        state = app.state.workflow.get_run(run_id)
+        if state.final_memo is None:
+            raise HTTPException(status_code=400, detail="Run has no exported memo yet.")
+        return state.claim_verification or build_claim_verification_report(state)
+
+    @app.get("/api/runs/{run_id}/eval-dashboard", response_model=RunEvalDashboardReport)
+    async def get_run_eval_dashboard(run_id: str) -> RunEvalDashboardReport:
+        state = app.state.workflow.get_run(run_id)
+        records = app.state.workflow.repo.list_provider_call_records(run_id=run_id, limit=5000)
+        return state.eval_dashboard or build_run_eval_dashboard_report(
+            state,
+            summarize_provider_usage(f"run:{run_id}", records),
+        )
 
     @app.get("/api/provider-cache/stats", response_model=ProviderCacheStats)
     async def get_provider_cache_stats() -> ProviderCacheStats:

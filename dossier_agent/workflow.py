@@ -17,8 +17,13 @@ from dossier_agent.models import (
 )
 from dossier_agent.repository import RunRepository
 from dossier_agent.services.conflicts import detect_conflicts
+from dossier_agent.services.claim_verifier import build_claim_verification_report
+from dossier_agent.services.data_sources import DataSourceRegistry, default_data_source_registry
 from dossier_agent.services.evidence import build_outline, structure_evidence
+from dossier_agent.services.eval_dashboard import build_run_eval_dashboard_report
 from dossier_agent.services.export import build_artifact, build_artifact_version
+from dossier_agent.services.gap_repair import run_gap_repair_round
+from dossier_agent.services.gaps import build_evidence_gap_report
 from dossier_agent.services.ingestion import (
     build_sources_summary,
     default_subquestions,
@@ -28,6 +33,8 @@ from dossier_agent.services.ingestion import (
 )
 from dossier_agent.services.llm import LLMClient
 from dossier_agent.services.memo import finalize_memo_markdown, generate_section_draft
+from dossier_agent.services.provider_usage import summarize_provider_usage
+from dossier_agent.services.research_planner import build_flagship_research_plan
 from dossier_agent.services.retrieval import build_retrieval_report, filter_sources_by_retrieval
 from dossier_agent.services.review import apply_review_actions, unresolved_conflicts, validate_review_actions
 
@@ -42,11 +49,17 @@ class WorkflowService:
         llm: LLMClient,
         retrieval_mode: str = "fake",
         conflict_judge_workers: int = 1,
+        data_source_registry: DataSourceRegistry | None = None,
+        repair_max_rounds: int = 1,
+        repair_official_sources_only: bool = True,
     ) -> None:
         self.repo = repo
         self.llm = llm
         self.retrieval_mode = retrieval_mode
         self.conflict_judge_workers = max(conflict_judge_workers, 1)
+        self.data_source_registry = data_source_registry or default_data_source_registry()
+        self.repair_max_rounds = max(repair_max_rounds, 0)
+        self.repair_official_sources_only = repair_official_sources_only
 
     def _trace(
         self,
@@ -176,75 +189,42 @@ class WorkflowService:
                     fallback_used=True,
                 )
                 plan = default_subquestions(state.question)
-            state.research_plan = plan or default_subquestions(state.question)
+            state.research_plan = build_flagship_research_plan(state.question, plan or default_subquestions(state.question))
             self.repo.update_run(state)
 
             state.current_step = "retrieval"
             state.generation_progress.phase = "retrieval"
             self.repo.update_run(state)
-            retrieval_started = perf_counter()
-            try:
-                state.retrieval_report = build_retrieval_report(
-                    state.run_id,
-                    loaded_sources,
-                    state.research_plan,
-                    mode=self.retrieval_mode,
-                )
-                loaded_sources_for_extraction = filter_sources_by_retrieval(loaded_sources, state.retrieval_report)
-                self._trace(
-                    state,
-                    "retrieval",
-                    "hybrid_retrieval",
-                    "success",
-                    duration_ms=(perf_counter() - retrieval_started) * 1000,
-                    detail=(
-                        f"Selected {state.retrieval_report.selected_chunk_count} "
-                        f"of {state.retrieval_report.chunk_count} chunk(s)."
-                    ),
-                    metadata={
-                        "mode": state.retrieval_report.mode,
-                        "selected_chunk_count": state.retrieval_report.selected_chunk_count,
-                        "chunk_count": state.retrieval_report.chunk_count,
-                    },
-                    fallback_used=state.retrieval_report.fallback_used,
-                )
-            except Exception:
-                loaded_sources_for_extraction = loaded_sources
-                self._trace(
-                    state,
-                    "retrieval",
-                    "hybrid_retrieval",
-                    "fallback",
-                    duration_ms=(perf_counter() - retrieval_started) * 1000,
-                    detail="Hybrid retrieval failed; using all loaded segments.",
-                    fallback_used=True,
-                )
-            self.repo.update_run(state)
+            loaded_sources = self._assemble_evidence_from_loaded_sources(state, loaded_sources)
 
-            state.current_step = "gathering"
-            state.generation_progress.phase = "gathering"
-            self.repo.update_run(state)
-            state.raw_extractions = gather_extractions(loaded_sources_for_extraction, state.research_plan)
-
-            state.current_step = "evidence_assembly"
-            state.generation_progress.phase = "evidence_assembly"
-            self.repo.update_run(state)
-            state.evidence_items = structure_evidence(
-                state.raw_extractions,
-                self.llm,
-                trace=lambda payload: self._trace(state, **payload),
-            )
-            if state.retrieval_report is not None:
-                state.retrieval_report.promoted_evidence_ids = [
-                    item.id for item in state.evidence_items if item.source_chunk_id
-                ]
-            state.conflicts = detect_conflicts(
-                state.evidence_items,
-                self.llm,
-                trace=lambda payload: self._trace(state, **payload),
-                judge_workers=self.conflict_judge_workers,
-            )
-            state.outline = build_outline(state.question, state.evidence_items, state.research_plan)
+            for round_index in range(1, self.repair_max_rounds + 1):
+                gap_report = build_evidence_gap_report(state)
+                if not gap_report.critical_gaps and not gap_report.warning_gaps:
+                    break
+                new_sources, attempt = run_gap_repair_round(
+                    state,
+                    self.data_source_registry,
+                    round_index=round_index,
+                    official_sources_only=self.repair_official_sources_only,
+                )
+                state.tool_invocations.extend(attempt.tool_invocations)
+                if not new_sources:
+                    remaining = build_evidence_gap_report(state)
+                    attempt.remaining_critical_gaps = remaining.critical_gaps
+                    attempt.remaining_warning_gaps = remaining.warning_gaps
+                    state.gap_repair_attempts.append(attempt)
+                    self.repo.update_run(state)
+                    break
+                state.sources.extend(new_sources)
+                loaded_sources = load_sources(state.sources)
+                before_evidence_count = len(state.evidence_items)
+                loaded_sources = self._assemble_evidence_from_loaded_sources(state, loaded_sources)
+                remaining = build_evidence_gap_report(state)
+                attempt.added_evidence_count = max(0, len(state.evidence_items) - before_evidence_count)
+                attempt.remaining_critical_gaps = remaining.critical_gaps
+                attempt.remaining_warning_gaps = remaining.warning_gaps
+                state.gap_repair_attempts.append(attempt)
+                self.repo.update_run(state)
 
             state.status = "awaiting_review"
             state.current_step = "awaiting_review"
@@ -264,6 +244,76 @@ class WorkflowService:
             state.error = str(exc)
             self.repo.update_run(state)
             raise
+
+    def _assemble_evidence_from_loaded_sources(self, state: RunState, loaded_sources: list) -> list:
+        state.current_step = "retrieval"
+        state.generation_progress.phase = "retrieval"
+        self.repo.update_run(state)
+        retrieval_started = perf_counter()
+        try:
+            state.retrieval_report = build_retrieval_report(
+                state.run_id,
+                loaded_sources,
+                state.research_plan,
+                mode=self.retrieval_mode,
+            )
+            loaded_sources_for_extraction = filter_sources_by_retrieval(loaded_sources, state.retrieval_report)
+            self._trace(
+                state,
+                "retrieval",
+                "hybrid_retrieval",
+                "success",
+                duration_ms=(perf_counter() - retrieval_started) * 1000,
+                detail=(
+                    f"Selected {state.retrieval_report.selected_chunk_count} "
+                    f"of {state.retrieval_report.chunk_count} chunk(s)."
+                ),
+                metadata={
+                    "mode": state.retrieval_report.mode,
+                    "selected_chunk_count": state.retrieval_report.selected_chunk_count,
+                    "chunk_count": state.retrieval_report.chunk_count,
+                },
+                fallback_used=state.retrieval_report.fallback_used,
+            )
+        except Exception:
+            loaded_sources_for_extraction = loaded_sources
+            self._trace(
+                state,
+                "retrieval",
+                "hybrid_retrieval",
+                "fallback",
+                duration_ms=(perf_counter() - retrieval_started) * 1000,
+                detail="Hybrid retrieval failed; using all loaded segments.",
+                fallback_used=True,
+            )
+        self.repo.update_run(state)
+
+        state.current_step = "gathering"
+        state.generation_progress.phase = "gathering"
+        self.repo.update_run(state)
+        state.raw_extractions = gather_extractions(loaded_sources_for_extraction, state.research_plan)
+
+        state.current_step = "evidence_assembly"
+        state.generation_progress.phase = "evidence_assembly"
+        self.repo.update_run(state)
+        state.evidence_items = structure_evidence(
+            state.raw_extractions,
+            self.llm,
+            trace=lambda payload: self._trace(state, **payload),
+        )
+        if state.retrieval_report is not None:
+            state.retrieval_report.promoted_evidence_ids = [
+                item.id for item in state.evidence_items if item.source_chunk_id
+            ]
+        state.conflicts = detect_conflicts(
+            state.evidence_items,
+            self.llm,
+            trace=lambda payload: self._trace(state, **payload),
+            judge_workers=self.conflict_judge_workers,
+        )
+        state.outline = build_outline(state.question, state.evidence_items, state.research_plan)
+        self.repo.update_run(state)
+        return loaded_sources
 
     def queue_resume_run(self, run_id: str) -> RunState:
         state = self.repo.get_run(run_id)
@@ -397,6 +447,12 @@ class WorkflowService:
             )
 
         state.final_memo = build_artifact(state)
+        state.claim_verification = build_claim_verification_report(state)
+        provider_records = self.repo.list_provider_call_records(run_id=state.run_id, limit=5000)
+        state.eval_dashboard = build_run_eval_dashboard_report(
+            state,
+            summarize_provider_usage(f"run:{state.run_id}", provider_records),
+        )
         state.status = "completed"
         state.current_step = "completed"
         state.generation_progress.phase = "completed"

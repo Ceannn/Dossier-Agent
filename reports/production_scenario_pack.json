@@ -1,0 +1,143 @@
+{
+  "total_scenarios": 6,
+  "passed_scenarios": 6,
+  "elapsed_seconds": 59.73,
+  "scenarios": [
+    {
+      "name": "real_company_batch",
+      "passed": true,
+      "elapsed_seconds": 59.18,
+      "json_report": "reports/production_real_company_benchmark.json",
+      "markdown_report": "reports/production_real_company_benchmark.md",
+      "summary": {
+        "tickers": [
+          "AAPL",
+          "TSLA",
+          "BA"
+        ],
+        "completed": 3,
+        "total": 3,
+        "avg_latency_seconds": 19.58,
+        "p50_latency_seconds": 18.72,
+        "max_latency_seconds": 23.35,
+        "avg_citation_coverage": 30.53,
+        "evidence_items": 54,
+        "unsupported_claims": 0,
+        "citation_issues": 0,
+        "financial_mismatches": 0
+      },
+      "stdout_tail": "== Real Company Dossier Benchmark ==\nprovider=fake tickers=AAPL,TSLA,BA\n\n-- AAPL --\nPASS status=completed evidence=21 conflicts=0 unsupported=0 coverage=23.81% elapsed=23.35s\n\n-- TSLA --\nPASS status=completed evidence=15 conflicts=0 unsupported=0 coverage=40.0% elapsed=16.68s\n\n-- BA --\nPASS status=completed evidence=18 conflicts=0 unsupported=0 coverage=27.78% elapsed=18.72s\n\n== Summary ==\npassed=3/3 elapsed=58.75s\njson=reports/production_real_company_benchmark.json\nmarkdown=reports/production_real_company_benchmark.md\n",
+      "stderr_tail": ""
+    },
+    {
+      "name": "realistic_stress_scenarios",
+      "passed": true,
+      "elapsed_seconds": 0.5,
+      "json_report": "reports/production_realistic_stress.json",
+      "summary": {
+        "passed": 8,
+        "total": 8,
+        "scenario_names": [
+          "gaap_non_gaap_metric_basis",
+          "quarter_vs_full_year_time_window",
+          "fda_crl_not_approval",
+          "html_noise_and_metadata",
+          "cache_key_profile_isolation",
+          "provider_usage_absent_no_fake_cost",
+          "queue_concurrency_same_run_guard",
+          "bad_provider_citation_fallback"
+        ]
+      },
+      "stdout_tail": "Realistic stress scenarios: 8/8 passed\n- PASS gaap_non_gaap_metric_basis: evidence_items=3 conflicts=0\n- PASS quarter_vs_full_year_time_window: conflicts=0 reasons=[]\n- PASS fda_crl_not_approval: status=completed memo_contains_approval=False\n- PASS html_noise_and_metadata: segments=1 metadata={'canonical_url': 'https://example.test/company-f-risk', 'published_time': '2026-04-01T09:00:00Z', 'extractor': 'simple'}\n- PASS cache_key_profile_isolation: provider_calls=2 cache_statuses=['miss', 'miss', 'hit']\n- PASS provider_usage_absent_no_fake_cost: {'call_id': '60714360-f13b-4acd-8df8-052502b418e0', 'run_id': None, 'model': 'gpt-test', 'stage': '', 'operation': '', 'cache_status': 'bypass', 'duration_ms': 0.0035469997783366125, 'prompt_tokens': None, 'completion_tokens': None, 'total_tokens': None, 'estimated_cost_usd': None, 'status': 'success', 'error': None, 'created_at': '2026-05-25T02:31:24.319336Z'}\n- PASS queue_concurrency_same_run_guard: processed=2 statuses=['completed', 'completed']\n- PASS bad_provider_citation_fallback: status=completed contains_E999=False citation_issues=0\nSaved JSON report to reports/production_realistic_stress.json\n",
+      "stderr_tail": ""
+    },
+    {
+      "name": "red_team_controls",
+      "passed": true,
+      "json_report": "reports/production_red_team.json",
+      "summary": {
+        "passed": 4,
+        "total": 4,
+        "pass_rate": 100.0,
+        "controls": [
+          "Evidence Firewall",
+          "Memo Integrity Gate",
+          "Conflict Gate",
+          "Citation Gate"
+        ]
+      }
+    },
+    {
+      "name": "agent_contract_harness",
+      "passed": true,
+      "json_report": "reports/production_agent_contracts.json",
+      "summary": {
+        "passed": 3,
+        "total": 3,
+        "pass_rate": 100.0,
+        "hard_failures": 3
+      }
+    },
+    {
+      "name": "privacy_pre_provider_gate",
+      "passed": true,
+      "summary": {
+        "run_id": "80f602e8-c0c0-4cfc-bed6-724b53c2705c",
+        "generated_at": "2026-05-25T02:31:24.447684Z",
+        "finding_count": 2,
+        "critical_findings": 1,
+        "safe_for_provider": false,
+        "findings": [
+          {
+            "finding_id": "1076d12b-f06a-4f5a-bf4e-0ea43ad43e28",
+            "finding_type": "email",
+            "scope": "source",
+            "severity": "warning",
+            "location": "Vendor diligence packet",
+            "redacted_preview": "ew 12% in 2025. Contact [REDACTED_EMAIL]. Temporary credential s",
+            "recommended_action": "Redact or confirm retention policy before external provider calls."
+          },
+          {
+            "finding_id": "8a8410ed-c4ae-472d-aa15-d41612b24b81",
+            "finding_type": "secret",
+            "scope": "source",
+            "severity": "critical",
+            "location": "Vendor diligence packet",
+            "redacted_preview": "m. Temporary credential [REDACTED_SECRET] was pasted in the appen",
+            "recommended_action": "Disable provider replay/cache or redact before provider calls."
+          }
+        ],
+        "summary": {
+          "source_findings": 2,
+          "evidence_findings": 0,
+          "memo_findings": 0,
+          "critical_findings": 1
+        }
+      }
+    },
+    {
+      "name": "queue_lease_recovery",
+      "passed": true,
+      "summary": {
+        "generated_at": "2026-05-25T02:31:24.447880Z",
+        "reclaimed_jobs": 1,
+        "failed_jobs": 1,
+        "lease_timeout_seconds": 60,
+        "max_attempts": 3,
+        "job_ids": [
+          "3e937ccb-8f5f-411b-807e-379ca0589614",
+          "a1a0f155-dbb4-4476-881e-c6664a01fb50"
+        ],
+        "summary": {
+          "cutoff": "2026-05-25T02:30:24.447837+00:00",
+          "failed_job_ids": [
+            "3e937ccb-8f5f-411b-807e-379ca0589614"
+          ],
+          "reclaimed_job_ids": [
+            "a1a0f155-dbb4-4476-881e-c6664a01fb50"
+          ]
+        }
+      }
+    }
+  ]
+}

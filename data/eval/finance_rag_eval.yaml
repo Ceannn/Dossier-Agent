@@ -1,0 +1,241 @@
+queries:
+  - query_id: q_fin_001
+    query: "What was AAPL revenue in fiscal 2024?"
+    ticker: AAPL
+    intent: financial_facts
+    positive_chunk_ids: [aapl_sec_facts_2024_revenue, aapl_financial_table_summary_2024]
+    hard_negative_chunk_ids: [aapl_web_wrong_period_2021_revenue]
+    required_source_types: [sec_companyfacts, sec_10k]
+    required_metrics: [revenue]
+  - query_id: q_fin_002
+    query: "Summarize AAPL fiscal 2024 net income and EPS."
+    ticker: AAPL
+    intent: financial_facts
+    positive_chunk_ids: [aapl_sec_facts_2024_net_income]
+    hard_negative_chunk_ids: [aapl_web_wrong_period_2021_revenue]
+    required_source_types: [sec_companyfacts]
+    required_metrics: [net_income]
+  - query_id: q_fin_003
+    query: "Find TSLA 2024 revenue and operating cash flow pressure."
+    ticker: TSLA
+    intent: financial_facts
+    positive_chunk_ids: [tsla_sec_facts_2024_revenue, tsla_sec_facts_2024_cash_flow]
+    hard_negative_chunk_ids: [tsla_news_wrong_metric_margin]
+    required_source_types: [sec_companyfacts]
+    required_metrics: [revenue, cash_flow]
+  - query_id: q_fin_004
+    query: "Show NVDA fiscal 2025 revenue growth evidence."
+    ticker: NVDA
+    intent: financial_facts
+    positive_chunk_ids: [nvda_sec_facts_2025_revenue]
+    hard_negative_chunk_ids: [nvda_web_customer_rumor]
+    required_source_types: [sec_companyfacts]
+    required_metrics: [revenue]
+  - query_id: q_fin_005
+    query: "What drove JPM fiscal 2024 net income?"
+    ticker: JPM
+    intent: financial_facts
+    positive_chunk_ids: [jpm_sec_facts_2024_net_income]
+    hard_negative_chunk_ids: [jpm_news_sentiment_rates]
+    required_source_types: [sec_companyfacts]
+    required_metrics: [net_income]
+  - query_id: q_fin_006
+    query: "Explain PFE fiscal 2024 revenue pressure."
+    ticker: PFE
+    intent: financial_facts
+    positive_chunk_ids: [pfe_sec_facts_2024_revenue]
+    hard_negative_chunk_ids: [pfe_news_sentiment_trial]
+    required_source_types: [sec_companyfacts]
+    required_metrics: [revenue]
+  - query_id: q_fin_007
+    query: "Use official evidence for AAPL fiscal 2024 operating cash flow."
+    ticker: AAPL
+    intent: financial_facts
+    positive_chunk_ids: [aapl_sec_facts_2024_margin_cashflow, aapl_financial_table_summary_2024]
+    hard_negative_chunk_ids: [aapl_news_sentiment_ai]
+    required_source_types: [sec_companyfacts, sec_10k]
+    required_metrics: [cash_flow]
+  - query_id: q_fin_008
+    query: "Retrieve the AAPL FY2024 financial table for revenue, net income, and operating cash flow."
+    ticker: AAPL
+    intent: financial_facts
+    positive_chunk_ids: [aapl_financial_table_summary_2024]
+    hard_negative_chunk_ids: [aapl_web_wrong_period_2021_revenue]
+    required_source_types: [sec_10k]
+    required_metrics: [revenue, net_income, cash_flow]
+  - query_id: q_risk_001
+    query: "What Item 1A supply chain risks does AAPL disclose?"
+    ticker: AAPL
+    intent: risk_factors
+    positive_chunk_ids: [aapl_10k_item1a_supply_chain]
+    hard_negative_chunk_ids: [aapl_news_sentiment_ai]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_risk_002
+    query: "Find AAPL 10-K competition risk factors."
+    ticker: AAPL
+    intent: risk_factors
+    positive_chunk_ids: [aapl_10k_item1a_competition]
+    hard_negative_chunk_ids: [aapl_web_wrong_period_2021_revenue]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_risk_003
+    query: "What TSLA production and demand risks appear in Item 1A?"
+    ticker: TSLA
+    intent: risk_factors
+    positive_chunk_ids: [tsla_10k_item1a_production]
+    hard_negative_chunk_ids: [tsla_news_wrong_metric_margin]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_risk_004
+    query: "Retrieve NVDA export controls and customer concentration risk factors."
+    ticker: NVDA
+    intent: risk_factors
+    positive_chunk_ids: [nvda_10k_item1a_export_controls]
+    hard_negative_chunk_ids: [nvda_web_customer_rumor]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_risk_005
+    query: "Find JPM credit, liquidity, and regulatory capital risk factors."
+    ticker: JPM
+    intent: risk_factors
+    positive_chunk_ids: [jpm_10k_item1a_credit]
+    hard_negative_chunk_ids: [jpm_news_sentiment_rates]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_risk_006
+    query: "What PFE patent cliff and clinical trial risks are disclosed?"
+    ticker: PFE
+    intent: risk_factors
+    positive_chunk_ids: [pfe_10k_item1a_pipeline]
+    hard_negative_chunk_ids: [pfe_news_sentiment_trial]
+    required_source_types: [sec_10k]
+    required_metrics: [risk]
+  - query_id: q_news_001
+    query: "What is the recent AAPL AI headline sentiment?"
+    ticker: AAPL
+    intent: news_sentiment
+    positive_chunk_ids: [aapl_news_sentiment_ai]
+    hard_negative_chunk_ids: [aapl_sec_facts_2024_revenue]
+    required_source_types: [news]
+    required_metrics: [news]
+  - query_id: q_news_002
+    query: "Summarize recent TSLA deliveries and robotaxi sentiment."
+    ticker: TSLA
+    intent: news_sentiment
+    positive_chunk_ids: [tsla_news_sentiment_deliveries]
+    hard_negative_chunk_ids: [tsla_sec_facts_2024_revenue]
+    required_source_types: [news]
+    required_metrics: [news]
+  - query_id: q_news_003
+    query: "Find recent NVDA demand headline sentiment."
+    ticker: NVDA
+    intent: news_sentiment
+    positive_chunk_ids: [nvda_news_sentiment_demand]
+    hard_negative_chunk_ids: [nvda_sec_facts_2025_revenue]
+    required_source_types: [news]
+    required_metrics: [news]
+  - query_id: q_news_004
+    query: "What recent PFE trial headlines affect sentiment?"
+    ticker: PFE
+    intent: news_sentiment
+    positive_chunk_ids: [pfe_news_sentiment_trial]
+    hard_negative_chunk_ids: [pfe_fda_approval]
+    required_source_types: [news]
+    required_metrics: [news]
+  - query_id: q_news_005
+    query: "Summarize recent JPM rate and credit headlines."
+    ticker: JPM
+    intent: news_sentiment
+    positive_chunk_ids: [jpm_news_sentiment_rates]
+    hard_negative_chunk_ids: [jpm_sec_facts_2024_net_income]
+    required_source_types: [news]
+    required_metrics: [news]
+  - query_id: q_reg_001
+    query: "Find TSLA investigation and regulatory scrutiny evidence."
+    ticker: TSLA
+    intent: regulatory_or_litigation
+    positive_chunk_ids: [tsla_regulatory_investigation]
+    hard_negative_chunk_ids: [tsla_news_sentiment_deliveries]
+    required_source_types: [official]
+    required_metrics: [litigation]
+  - query_id: q_reg_002
+    query: "Retrieve PFE FDA approval and safety monitoring records."
+    ticker: PFE
+    intent: regulatory_or_litigation
+    positive_chunk_ids: [pfe_fda_approval]
+    hard_negative_chunk_ids: [pfe_news_sentiment_trial]
+    required_source_types: [official]
+    required_metrics: [litigation]
+  - query_id: q_reg_003
+    query: "What NVDA regulatory export control restrictions matter?"
+    ticker: NVDA
+    intent: regulatory_or_litigation
+    positive_chunk_ids: [nvda_regulatory_export_controls, nvda_10k_item1a_export_controls]
+    hard_negative_chunk_ids: [nvda_web_customer_rumor]
+    required_source_types: [official, sec_10k]
+    required_metrics: [litigation, risk]
+  - query_id: q_reg_004
+    query: "Find JPM regulatory capital and stress testing obligations."
+    ticker: JPM
+    intent: regulatory_or_litigation
+    positive_chunk_ids: [jpm_regulatory_capital, jpm_10k_item1a_credit]
+    hard_negative_chunk_ids: [jpm_news_sentiment_rates]
+    required_source_types: [official, sec_10k]
+    required_metrics: [litigation, risk]
+  - query_id: q_macro_001
+    query: "How do inflation and interest rates affect financial due diligence?"
+    ticker: null
+    intent: macro_data
+    positive_chunk_ids: [macro_us_inflation_rates]
+    hard_negative_chunk_ids: [aapl_news_sentiment_ai]
+    required_source_types: [macro]
+    required_metrics: [macro]
+  - query_id: q_macro_002
+    query: "Retrieve unemployment and consumer spending macro context."
+    ticker: null
+    intent: macro_data
+    positive_chunk_ids: [macro_unemployment_consumer]
+    hard_negative_chunk_ids: [tsla_news_wrong_metric_margin]
+    required_source_types: [macro]
+    required_metrics: [macro]
+  - query_id: q_macro_003
+    query: "Find GDP growth and enterprise technology demand macro data."
+    ticker: null
+    intent: macro_data
+    positive_chunk_ids: [macro_gdp_tech_demand]
+    hard_negative_chunk_ids: [nvda_web_customer_rumor]
+    required_source_types: [macro]
+    required_metrics: [macro]
+  - query_id: q_mix_001
+    query: "Run AAPL due diligence across revenue, Item 1A risk, recent news sentiment, and macro rates."
+    ticker: AAPL
+    intent: mixed_due_diligence
+    positive_chunk_ids: [aapl_sec_facts_2024_revenue, aapl_10k_item1a_supply_chain, aapl_news_sentiment_ai, macro_us_inflation_rates]
+    hard_negative_chunk_ids: [aapl_web_wrong_period_2021_revenue]
+    required_source_types: [sec_companyfacts, sec_10k, news, macro]
+    required_metrics: [revenue, risk, news, macro]
+  - query_id: q_mix_002
+    query: "Run TSLA due diligence on revenue, cash flow, production risks, news sentiment, and investigations."
+    ticker: TSLA
+    intent: mixed_due_diligence
+    positive_chunk_ids: [tsla_sec_facts_2024_revenue, tsla_sec_facts_2024_cash_flow, tsla_10k_item1a_production, tsla_news_sentiment_deliveries, tsla_regulatory_investigation]
+    hard_negative_chunk_ids: [tsla_news_wrong_metric_margin]
+    required_source_types: [sec_companyfacts, sec_10k, news, official]
+    required_metrics: [revenue, cash_flow, risk, news, litigation]
+  - query_id: q_mix_003
+    query: "Run NVDA due diligence on revenue growth, export control risk, recent demand news, and GDP tech demand."
+    ticker: NVDA
+    intent: mixed_due_diligence
+    positive_chunk_ids: [nvda_sec_facts_2025_revenue, nvda_10k_item1a_export_controls, nvda_regulatory_export_controls, nvda_news_sentiment_demand, macro_gdp_tech_demand]
+    hard_negative_chunk_ids: [nvda_web_customer_rumor]
+    required_source_types: [sec_companyfacts, sec_10k, official, news, macro]
+    required_metrics: [revenue, risk, litigation, news, macro]
+  - query_id: q_mix_004
+    query: "Run PFE due diligence on revenue pressure, FDA updates, pipeline risks, and recent trial headlines."
+    ticker: PFE
+    intent: mixed_due_diligence
+    positive_chunk_ids: [pfe_sec_facts_2024_revenue, pfe_10k_item1a_pipeline, pfe_fda_approval, pfe_news_sentiment_trial]
+    hard_negative_chunk_ids: [macro_unemployment_consumer]
+    required_source_types: [sec_companyfacts, sec_10k, official, news]
+    required_metrics: [revenue, risk, litigation, news]

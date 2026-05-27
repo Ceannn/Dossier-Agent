@@ -151,7 +151,12 @@ def test_api_smoke_end_to_end() -> None:
     assert review_payload["source_cards"][0]["conflict_count"] >= 1
     assert review_payload["source_cards"][0]["reliability_label"] in {"primary", "secondary"}
     assert len(review_payload["evidence_lineage"]) == len(state := client.get(f"/api/runs/{run_id}/state").json()["evidence_items"])
-    assert len(review_payload["evidence_groups"]) == 2
+    assert len(review_payload["evidence_groups"]) >= 2
+    assert {item["research_dimension"] for item in review_payload["research_plan"]} >= {
+        "business_risk",
+        "financial_health",
+        "recent_news",
+    }
     assert "keep_a" in review_payload["allowed_conflict_resolutions"]
     assert review_payload["conflict_cards"][0]["item_a"]["id"] == "E1"
     assert review_payload["conflict_cards"][0]["review_recommendation"]["suggested_resolution"] in {
@@ -196,6 +201,21 @@ def test_api_smoke_end_to_end() -> None:
     assert policy_resp.status_code == 200
     assert policy_resp.json()["overall_status"] in {"pass", "warn", "fail", "skipped"}
 
+    supervisor_resp = client.post(f"/api/runs/{run_id}/supervisor-dispatch")
+    assert supervisor_resp.status_code == 200
+    assert supervisor_resp.json()["messages_created"] >= 1
+    assert supervisor_resp.json()["completed"] is True
+
+    structured_review_resp = client.post(f"/api/runs/{run_id}/multi-agent-review")
+    assert structured_review_resp.status_code == 200
+    structured_payload = structured_review_resp.json()
+    assert "revision_plan" in structured_payload
+    assert "aggregated_verdicts" in structured_payload
+    assert "agents" in structured_payload
+    detail_resp = client.get(f"/api/runs/{run_id}/multi-agent-review")
+    assert detail_resp.status_code == 200
+    assert "critiques" in detail_resp.json()
+
     owner_submit_resp = client.post(
         f"/api/runs/{run_id}/submit-owner-review",
         json={
@@ -238,6 +258,16 @@ def test_api_smoke_end_to_end() -> None:
         final_status["generation_progress"]["completed_sections"]
         == final_status["generation_progress"]["total_sections"]
     )
+
+    debate_resp = client.post(f"/api/runs/{run_id}/multi-agent-debate")
+    assert debate_resp.status_code == 200
+    debate_payload = debate_resp.json()
+    assert debate_payload["claims_reviewed"] >= 1
+    assert debate_payload["rounds"] >= 1
+    assert debate_payload["trace_path"].endswith("/multi_agent_debate.json")
+    debate_detail_resp = client.get(f"/api/runs/{run_id}/multi-agent-debate")
+    assert debate_detail_resp.status_code == 200
+    assert "verdicts" in debate_detail_resp.json()
 
     export_resp = client.get(f"/api/runs/{run_id}/export")
     assert export_resp.status_code == 200

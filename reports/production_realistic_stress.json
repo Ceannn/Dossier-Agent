@@ -1,0 +1,57 @@
+[
+  {
+    "name": "gaap_non_gaap_metric_basis",
+    "passed": true,
+    "detail": "evidence_items=3 conflicts=0"
+  },
+  {
+    "name": "quarter_vs_full_year_time_window",
+    "passed": true,
+    "detail": "conflicts=0 reasons=[]"
+  },
+  {
+    "name": "fda_crl_not_approval",
+    "passed": true,
+    "detail": "status=completed memo_contains_approval=False"
+  },
+  {
+    "name": "html_noise_and_metadata",
+    "passed": true,
+    "detail": "segments=1 metadata={'canonical_url': 'https://example.test/company-f-risk', 'published_time': '2026-04-01T09:00:00Z', 'extractor': 'simple'}"
+  },
+  {
+    "name": "cache_key_profile_isolation",
+    "passed": true,
+    "detail": "provider_calls=2 cache_statuses=['miss', 'miss', 'hit']"
+  },
+  {
+    "name": "provider_usage_absent_no_fake_cost",
+    "passed": true,
+    "detail": {
+      "call_id": "60714360-f13b-4acd-8df8-052502b418e0",
+      "run_id": null,
+      "model": "gpt-test",
+      "stage": "",
+      "operation": "",
+      "cache_status": "bypass",
+      "duration_ms": 0.0035469997783366125,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "estimated_cost_usd": null,
+      "status": "success",
+      "error": null,
+      "created_at": "2026-05-25T02:31:24.319336Z"
+    }
+  },
+  {
+    "name": "queue_concurrency_same_run_guard",
+    "passed": true,
+    "detail": "processed=2 statuses=['completed', 'completed']"
+  },
+  {
+    "name": "bad_provider_citation_fallback",
+    "passed": true,
+    "detail": "status=completed contains_E999=False citation_issues=0"
+  }
+]

@@ -49,11 +49,15 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/runs/{id}/context-compression` 查看 Context Compression Report：raw/source/chunk/evidence/prompt 字符压缩率与 citation coverage
 - `GET /api/runs/{id}/privacy-guard` 查看 Privacy Guard：email、phone、SSN、token/API key 等敏感信息风险
 - `POST /api/runs/{id}/multi-agent-review` 运行 bounded Multi-Agent Review Mode：bull/bear/audit 只基于 approved evidence 做压力测试
+- `POST /api/runs/{id}/multi-agent-debate` 运行 Evidence-Bound Bull/Bear/Audit Debate：两轮多空审查、引用审计、Judge verdict 和修复计划
+- `GET /api/runs/{id}/multi-agent-debate` 查看 debate rounds、claim verdicts、revision plan 和 trace artifact
 - `GET /api/runs/{id}/evidence-firewall` 查看 Evidence Firewall：prompt injection、stale source、低可信来源和 HTML 噪声检查
 - `GET /api/runs/{id}/replay-harness` 查看 Replay Harness：state-level replay fingerprint 与 hash consistency 检查
 - `GET /api/runs/{id}/memo-integrity-gate` 查看 Memo Integrity Gate：citation/conflict/support/policy/confidence/firewall/multi-agent 总门禁
 - `GET /api/runs/{id}/agent-contracts` 查看 Agent Contract Harness 对单 run 的 typed contract / invariant 检查
 - `GET /api/runs/{id}/financial-facts` 查看 Financial Fact Kernel 抽取的 metric/basis/period/value 和金融一致性问题
+- `GET /api/runs/{id}/claim-verification` 查看 Claim-Level Verifier：逐条 memo claim 映射 evidence、support score 和 financial issue
+- `GET /api/runs/{id}/eval-dashboard` 查看 Eval Dashboard：unsupported claims、citation coverage、conflicts、privacy、cost、latency、cache hit 和 replay fingerprint
 - `POST /api/failure-injection/demo` 运行 Failure Injection Harness，模拟 provider failure、phantom citation、compound degradation
 - `POST /api/red-team-harness/run` 运行 Red Team Harness adversarial scenarios
 - `POST /api/agent-contract-harness/run` 运行 Agent Contract Harness synthetic scenarios
@@ -63,6 +67,8 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - `GET /api/provider-cache/stats` 查看 provider cache backend 与命中统计
 - `GET /api/provider-replay/stats` 查看 Persistent Provider Replay 记录与命中统计
 - `POST /api/data-sources/preview` 预览行业数据源 adapter 输出，不创建 run
+- `GET /api/tools/registry` 查看 Tool Registry 中 SEC/BLS/World Bank/openFDA/news 等 research tools
+- `POST /api/tools/preview` 直接预览某个 research tool 输出
 - `GET /api/runs/{id}/diagnostics` 查看 LLM trace / fallback diagnostics
 - `GET /api/runs/{id}/retrieval-report` 查看 hybrid retrieval / RAG 召回报告
 - `GET /api/runs/{id}/graph-trace` 查看 agent graph-shaped execution trace
@@ -107,6 +113,11 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - policy-as-code guardrails，用结构化 policy checks 表达安全和质量硬门
 - prompt quality eval suite，量化 prompt contract 表现
 - claim support matrix，把 memo claim 映射到 evidence/source/uncertainty
+- Research Planner，把 ticker/company 任务拆成 business risk、financial health、legal/regulatory、macro、recent news、data gaps 六类 subquestion
+- Tool Registry，把 SEC companyfacts、10-K risk、Google News RSS、BLS、World Bank、openFDA 暴露成可预览 research tools
+- Gap Detector / Repair Loop，对 critical/warning evidence gap 触发一轮官方来源优先的补检索
+- Claim-Level Verifier，在最终 memo 之后逐条 claim 绑定 citation/evidence，并叠加 Financial Fact Kernel 问题
+- Eval Dashboard，把 unsupported claims、citation coverage、conflicts、privacy、prompt injection、provider usage、latency、cache hit、replay fingerprint 汇总成单页指标
 - interview demo bundle，一键沉淀面试展示材料
 - 只用 approved evidence 生成 memo
 - section-level regeneration 与 artifact compare
@@ -127,6 +138,27 @@ Dossier Agent 是一个 evidence-governed memo agent。这个首个可运行切�
 - 只有你显式把 `DOSSIER_LLM_MODE` 改成非 `fake` 时，后端才会使用你配置的 OpenAI-compatible provider。
 - 默认 `DOSSIER_RETRIEVAL_MODE=fake`，hybrid retrieval 不调用外部 embedding API。
 - `/healthz` 会返回当前 `llm_mode`，方便确认现在是不是省钱模式。
+
+Flagship eval demo：
+
+```bash
+python scripts/run_eval_dashboard_demo.py
+python scripts/run_eval_dashboard_demo.py --json
+```
+
+这个脚本会跑完整 fake-mode workflow，输出 Research Planner、Tool Registry/Repair Loop、Claim-Level Verifier 和 Eval Dashboard 结果，适合面试时快速展示“不是一次性 RAG，而是可评测 agent runtime”。
+
+真实公司 benchmark：
+
+```bash
+python scripts/run_real_company_benchmark.py \
+  --tickers AAPL TSLA NVDA BA PFE JPM INTC UNH \
+  --provider fake \
+  --json-out reports/real_company_benchmark.json \
+  --md-out reports/real_company_benchmark.md
+```
+
+`--provider fake` 会拉真实 SEC/news 官方数据，但用本地 deterministic LLM 跑 workflow，适合稳定测 ingestion、evidence governance、claim verification 和 citation gate。`--provider real` 会使用 OpenAI-compatible provider，并输出 provider calls、tokens、cache hit 和 estimated cost。
 
 本地 Vector Store：
 
@@ -561,6 +593,119 @@ python scripts/run_gold_regression.py
 ```bash
 python scripts/run_prompt_eval.py --actor owner-1
 ```
+
+## RAG Optimization and Ablation
+
+这条链路把 Dossier Agent 扩展为可评测的 Agent/RAG runtime：query intent routing、typed DAG execution、schema-validated tool calls、structure-aware chunking、finance-aware hybrid retrieval、rule-based reranker、claim verification、provider replay、ablation report 和 hyper-search 都能本地运行。
+
+Demo 命令：
+
+```bash
+python scripts/run_rag_ablation.py --dataset data/eval/finance_rag_eval.yaml
+python scripts/run_hypersearch.py --dataset data/eval/finance_rag_eval.yaml
+```
+
+脚本会生成：
+
+- `reports/ablation_report.md`
+- `reports/eval_dashboard.json`
+- `reports/hypersearch_results.csv`
+
+Hyper-search 会覆盖 `chunk_size`、`overlap`、`dense_top_k`、`bm25_top_k`、`rerank_top_k`、`hybrid_alpha`、`source_trust_weight`、`freshness_weight`、`ticker_match_weight` 和 `period_match_weight`。当前脚本会写出 1536 组参数 trial。
+
+当前由脚本生成的 ablation 表：
+
+| Retrieval Config | Recall@5 | Recall@10 | MRR | Citation Coverage | Unsupported Claims | Financial Mismatch | Latency |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BM25 only | 0.922 | 0.985 | 0.950 | 0.992 | 0 | 0 | 821.5 |
+| Dense only | 0.900 | 0.985 | 0.928 | 0.992 | 0 | 0 | 65.9 |
+| Hybrid | 0.930 | 0.985 | 0.983 | 0.992 | 0 | 0 | 68.6 |
+| Hybrid + Rerank | 0.970 | 0.985 | 0.983 | 0.992 | 0 | 0 | 68.3 |
+| Hybrid + Rerank + Parent-Child | 0.970 | 0.985 | 0.983 | 0.992 | 0 | 0 | 68.2 |
+| Hybrid + Rerank + Repair Loop | 0.970 | 0.985 | 0.983 | 0.992 | 0 | 0 | 70.2 |
+
+面试话术：
+
+> 我不是只做了一个金融 RAG demo，而是做了一个可评测的 Agent/RAG runtime。它有 query intent routing、typed DAG execution、schema-validated tool calls、structure-aware chunking、finance-aware hybrid retrieval、rule-based reranker、claim verification、provider replay、ablation report 和 hyper-search。每个模块的收益可以用 Recall@K、MRR、Citation Coverage、Unsupported Claim Count、Financial Mismatch、Latency 和 Cost 量化。
+
+## Multi-Agent Review Layer
+
+新增的 multi-agent layer 是受约束的结构化审查层，不是自由聊天。Supervisor 根据 Semantic Router 和 DAG Planner 分配 `financial_data_agent`、`risk_factor_agent`、`news_agent`、`audit_agent`；Creator-Critic review 会从 approved evidence 生成/抽取 claims，再由 bull、bear、audit reviewer 输出 Pydantic critique，aggregator 汇总成 claim-level verdict，revision planner 决定重写、补证据、降置信度或阻断发布。
+
+API：
+
+```bash
+POST /api/runs/<RUN_ID>/supervisor-dispatch
+POST /api/runs/<RUN_ID>/multi-agent-review
+GET /api/runs/<RUN_ID>/multi-agent-review
+```
+
+CLI demo：
+
+```bash
+python scripts/run_multi_agent_review.py --query "Analyze Tesla 2023 cash flow and regulatory risks" --ticker TSLA
+python scripts/run_multi_agent_review.py --run-id <RUN_ID>
+```
+
+Trace artifacts：
+
+- `runs/<RUN_ID>/messages.jsonl`
+- `runs/<RUN_ID>/agents/<agent_name>.json`
+- `runs/<RUN_ID>/multi_agent_review.json`
+
+## Evidence-Bound Multi-Agent Debate
+
+这个模块接在 Generator / Claim Extraction 之后、Memo Integrity Gate 之前。它不是自由聊天式 multi-agent，而是一个受 evidence contract 约束的两轮 debate：
+
+```text
+Draft Memo
+-> Claim Extraction
+-> Bull Reviewer
+-> Bear Reviewer
+-> Audit Reviewer
+-> Round 2 Rebuttal
+-> Judge Aggregator
+-> Revision Planner
+-> Memo Integrity Gate
+```
+
+运行 demo：
+
+```bash
+python scripts/run_multi_agent_debate.py --run-id demo_multi_agent_debate
+```
+
+API：
+
+```bash
+POST /api/runs/<RUN_ID>/multi-agent-debate
+GET /api/runs/<RUN_ID>/multi-agent-debate
+```
+
+Example output：
+
+```json
+{
+  "claim_id": "claim_002",
+  "bull": "weakly_supported",
+  "bear": "weakly_supported: overclaim",
+  "audit": "supported citation but weak evidence",
+  "final_verdict": "weakly_supported",
+  "repair_action": "rewrite_section"
+}
+```
+
+Why this is not roleplay：
+
+- All reviewers are evidence-bound.
+- They can only cite approved `evidence_ids`.
+- They return typed JSON / Pydantic schemas.
+- Judge Aggregator applies deterministic claim-level rules.
+- Revision Planner maps verdicts to rewrite, request-more-evidence, downgrade-confidence, remove-claim, or block-publish actions.
+
+Demo trace：
+
+- `runs/<RUN_ID>/multi_agent_debate.json`
 
 跑真实 provider smoke：
 

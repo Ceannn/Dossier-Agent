@@ -12,7 +12,7 @@ from urllib.parse import quote_plus
 
 import httpx
 
-from dossier_agent.models import SourceInput
+from dossier_agent.models import ResearchToolSpec, SourceInput
 
 
 SEC_COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
@@ -44,6 +44,92 @@ class DataSourceRegistry:
         if not adapter_id:
             raise ValueError("Adapter id is required.")
         return self.get(adapter_id).preview(config)
+
+    def tool_specs(self) -> list[ResearchToolSpec]:
+        return [_tool_spec_for(adapter_id) for adapter_id in sorted(self.adapters)]
+
+    def preview_tool(self, tool_id: str, config: dict[str, Any]) -> list[SourceInput]:
+        merged = dict(config)
+        merged["adapter"] = tool_id
+        return self.preview(merged)
+
+
+def _tool_spec_for(adapter_id: str) -> ResearchToolSpec:
+    specs: dict[str, ResearchToolSpec] = {
+        "sec_companyfacts": ResearchToolSpec(
+            tool_id="sec_companyfacts",
+            label="SEC Companyfacts",
+            description="Official SEC XBRL company facts for annual financial metrics.",
+            official_source=True,
+            input_schema={"cik": "SEC CIK, zero padded or raw integer", "ciks": "Optional list of CIKs"},
+            default_for_dimensions=["financial_health", "data_gaps"],
+        ),
+        "sec_10k_risk": ResearchToolSpec(
+            tool_id="sec_10k_risk",
+            label="SEC 10-K Item 1A",
+            description="Official latest 10-K risk factor extraction.",
+            official_source=True,
+            input_schema={"cik": "SEC CIK", "company": "Company name", "ticker": "Ticker", "limit": "Paragraph limit"},
+            default_for_dimensions=["business_risk", "legal_regulatory_risk", "data_gaps"],
+        ),
+        "google_news_rss": ResearchToolSpec(
+            tool_id="google_news_rss",
+            label="Google News RSS",
+            description="Recent news headlines and summaries for update evidence.",
+            input_schema={"query": "News search query", "limit": "Item limit"},
+            default_for_dimensions=["recent_news", "data_gaps"],
+        ),
+        "bls": ResearchToolSpec(
+            tool_id="bls",
+            label="BLS Public API",
+            description="Official US labor and price time-series data.",
+            official_source=True,
+            input_schema={"series_id": "BLS series id", "series_ids": "Optional list", "start_year": "YYYY", "end_year": "YYYY"},
+            default_for_dimensions=["macro_exposure"],
+        ),
+        "world_bank": ResearchToolSpec(
+            tool_id="world_bank",
+            label="World Bank Indicators",
+            description="Official country-level macro indicators.",
+            official_source=True,
+            input_schema={"country": "Country code", "indicator": "World Bank indicator id"},
+            default_for_dimensions=["macro_exposure"],
+        ),
+        "openfda": ResearchToolSpec(
+            tool_id="openfda",
+            label="openFDA",
+            description="Official FDA adverse-event, enforcement, and product data.",
+            official_source=True,
+            input_schema={"endpoint": "FDA endpoint", "search": "Search expression", "limit": "Item limit"},
+            default_for_dimensions=["legal_regulatory_risk"],
+        ),
+        "fred": ResearchToolSpec(
+            tool_id="fred",
+            label="FRED",
+            description="Optional-key macro adapter skeleton.",
+            requires_api_key=True,
+            input_schema={"api_key": "Optional API key"},
+            default_for_dimensions=["macro_exposure"],
+        ),
+        "eia": ResearchToolSpec(
+            tool_id="eia",
+            label="EIA",
+            description="Optional-key energy data adapter skeleton.",
+            requires_api_key=True,
+            input_schema={"api_key": "Optional API key"},
+            default_for_dimensions=["macro_exposure"],
+        ),
+    }
+    return specs.get(
+        adapter_id,
+        ResearchToolSpec(
+            tool_id=adapter_id,
+            label=adapter_id,
+            description="Registered research tool.",
+            input_schema={},
+            default_for_dimensions=[],
+        ),
+    )
 
 
 def _sec_headers() -> dict[str, str]:
